@@ -1065,14 +1065,19 @@ def write_supercard_assets(
             return 1, 0
 
     obf_count = 0
+    rendered_cache: dict[tuple[int, int, bool], bytes] = {}
     for big_fn, sml_fn in selected:
         mod[big_fn] = big_png
         mod[sml_fn] = sml_png
         for key_name in (big_fn[:-4], sml_fn[:-4]):
             for obf_name, dims in obf_map.get(key_name, {}).items():
                 tw, th = int(dims[0]), int(dims[1])
-                crop = make_card_crop(raw_img, w=tw, h=th, radius=0)
-                mod[obf_name] = _to_webp_bytes(crop) if obf_name.lower().endswith(".webp") else crop
+                is_webp = obf_name.lower().endswith(".webp")
+                cache_key = (tw, th, is_webp)
+                if cache_key not in rendered_cache:
+                    crop = make_card_crop(raw_img, w=tw, h=th, radius=0)
+                    rendered_cache[cache_key] = _to_webp_bytes(crop) if is_webp else crop
+                mod[obf_name] = rendered_cache[cache_key]
                 obf_count += 1
     return len(selected), obf_count
 
@@ -1522,15 +1527,11 @@ class ThemeProject:
         # vivo global module: solid light/dark backgrounds & bottom dialogs
         light_bg = solid_png(1080, 2400, (242, 247, 249, 255))
         dark_bg = solid_png(1080, 2400, (20, 25, 32, 255))
-        dlg_light = compile_nine_patch(
-            make_card_crop(solid_png(960, 720, (255, 255, 255, 245)), w=960, h=720, radius=48),
-            x_divs=(420, 540),
-            y_divs=(320, 400),
+        dlg_light = make_source_nine_patch(
+            make_card_crop(solid_png(960, 720, (255, 255, 255, 245)), w=960, h=720, radius=48)
         )
-        dlg_dark = compile_nine_patch(
-            make_card_crop(solid_png(960, 720, (30, 36, 46, 245)), w=960, h=720, radius=48),
-            x_divs=(420, 540),
-            y_divs=(320, 400),
+        dlg_dark = make_source_nine_patch(
+            make_card_crop(solid_png(960, 720, (30, 36, 46, 245)), w=960, h=720, radius=48)
         )
         self.modules["vivo"] = {
             "theme_values.xml": (
@@ -1589,18 +1590,12 @@ class ThemeProject:
         plugin_mod["ic_bluetooth_connected.png"] = circle_tile
         plugin_mod["vivo_ic_qs_bluetooth_detail.png"] = circle_tile
 
-        # SuperCard (com.vivo.card) Payment Card & Camera Kit solid backgrounds
+        # SuperCard (com.vivo.card) Payment Card & Camera Kit solid backgrounds (with OS7 obfuscated names)
         card_mod = self.modules.setdefault("com.vivo.card", {})
-        pay_big = make_card_crop(solid_png(864, 1398, (r, g, b, 255)), w=864, h=1398, radius=0)
-        pay_sml = make_card_crop(solid_png(216, 328, (r, g, b, 255)), w=216, h=328, radius=0)
-        for big, sml, _ in SUPERCARD_PAY_SLOTS:
-            card_mod[big] = pay_big
-            card_mod[sml] = pay_sml
-        cam_big = make_card_crop(solid_png(864, 1398, (max(0, r - 24), max(0, g - 16), b, 255)), w=864, h=1398, radius=0)
-        cam_sml = make_card_crop(solid_png(216, 328, (max(0, r - 24), max(0, g - 16), b, 255)), w=216, h=328, radius=0)
-        for big, sml, _ in SUPERCARD_CAMERA_SLOTS:
-            card_mod[big] = cam_big
-            card_mod[sml] = cam_sml
+        pay_raw = solid_png(864, 1398, (r, g, b, 255))
+        cam_raw = solid_png(864, 1398, (max(0, r - 24), max(0, g - 16), b, 255))
+        write_supercard_assets(card_mod, pay_raw, SUPERCARD_PAY_SLOTS, target_slot="all")
+        write_supercard_assets(card_mod, cam_raw, SUPERCARD_CAMERA_SLOTS, target_slot="all")
 
         # Wallet solid card slots
         wallet_colors = {

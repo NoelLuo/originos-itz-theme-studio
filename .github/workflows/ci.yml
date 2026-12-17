@@ -1,0 +1,117 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Compile Python sources
+        run: |
+          python -m py_compile server.py itz_engine.py apk_icon_extractor.py \
+            .agents/skills/originos-itz-theme/scripts/verify_itz.py
+
+      - name: Validate SuperCard map, round-trip export, and /api/asset MIME
+        run: |
+          python - <<'PY'
+          import io
+          import json
+          import os
+          import subprocess
+          import sys
+          import tempfile
+          import threading
+          import urllib.request
+          from http.server import ThreadingHTTPServer
+          from PIL import Image
+
+          import itz_engine
+          import server
+
+          with open("supercard_obf_map.json", "r", encoding="utf-8") as f:
+              obf_map = json.load(f)
+          total_obf = sum(len(v) for v in obf_map.values() if isinstance(v, dict))
+          assert len(obf_map) == 49, f"Expected 49 SuperCard groups, got {len(obf_map)}"
+          assert total_obf == 141, f"Expected 141 SuperCard obf entries, got {total_obf}"
+
+          proj = itz_engine.ThemeProject()
+          proj.new_blank(title="CI Smoke Theme", author="CI")
+          data = proj.export_bytes()
+
+          with tempfile.TemporaryDirectory() as td:
+              out_path = os.path.join(td, "ci_smoke.itz")
+              with open(out_path, "wb") as f:
+                  f.write(data)
+              proc = subprocess.run(
+                  [sys.executable, ".agents/skills/originos-itz-theme/scripts/verify_itz.py", out_path, "--json"],
+                  capture_output=True,
+                  text=True,
+                  check=False,
+              )
+              assert proc.returncode == 0, f"verify_itz failed:\n{proc.stdout}\n{proc.stderr}"
+              report = json.loads(proc.stdout)
+              assert report["errors"] == [], f"Unexpected errors: {report['errors']}"
+              assert report["warnings"] == [], f"Unexpected warnings: {report['warnings']}"
+              assert report["binary_nptc_files"] == []
+              assert report["font_files"] == []
+              assert report["supercard_obf_matched"] >= 138
+              assert report["volume_new_style"] is True
+              assert report["volume_track_gradient"] is True
+
+          # Verify /api/asset MIME sniffing for PNG, WebP, and animated WebP stored as .png
+          png_buf = io.BytesIO()
+          Image.new("RGBA", (8, 8), (120, 180, 220, 255)).save(png_buf, format="PNG")
+          webp_buf = io.BytesIO()
+          Image.new("RGBA", (8, 8), (120, 180, 220, 255)).save(
+              webp_buf,
+              format="WEBP",
+              save_all=True,
+              append_images=[Image.new("RGBA", (8, 8), (220, 120, 180, 255))],
+              duration=100,
+              loop=0,
+          )
+          anim_webp = webp_buf.getvalue()
+          assert anim_webp[:4] == b"RIFF" and anim_webp[8:12] == b"WEBP"
+
+          server.PROJECT = proj
+          plugin = server.PROJECT.modules.setdefault("com.vivo.systemuiplugin", {})
+          plugin["ci_static.png"] = png_buf.getvalue()
+          plugin["ci_static.webp"] = anim_webp
+          plugin["ci_anim_as_png.png"] = anim_webp
+
+          httpd = ThreadingHTTPServer(("127.0.0.1", 0), server.StudioHandler)
+          port = httpd.server_address[1]
+          thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+          thread.start()
+          try:
+              cases = [
+                  ("ci_static.png", "image/png"),
+                  ("ci_static.webp", "image/webp"),
+                  ("ci_anim_as_png.png", "image/webp"),
+              ]
+              for name, expected_mime in cases:
+                  url = f"http://127.0.0.1:{port}/api/asset?scope=com.vivo.systemuiplugin&name={name}"
+                  with urllib.request.urlopen(url, timeout=5) as resp:
+                      got = resp.headers.get_content_type()
+                      assert got == expected_mime, f"{name}: expected {expected_mime}, got {got}"
+          finally:
+              httpd.shutdown()
+              httpd.server_close()
+
+          print("All CI checks passed.")
+          PY

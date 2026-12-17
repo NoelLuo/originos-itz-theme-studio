@@ -822,7 +822,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                         mod = PROJECT.modules.setdefault(mod_name, {})
                         mod["volume_dialog_background.9.png"] = bg9
                         mod["vivo_footer_volume_bg.png"] = bg
-                    self._send_json({"ok": True, "msg": "已编译 npTc 点九图并写入音量面板背景"})
+                    self._send_json({"ok": True, "msg": "已生成 0-npTc 源点九图并写入音量面板背景"})
                     return
                 if action == "dialer_bg":
                     bg = make_card_crop(raw, w=1080, h=1920, radius=0)
