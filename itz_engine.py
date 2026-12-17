@@ -2045,13 +2045,20 @@ class ThemeProject:
         wallpapers = sorted(
             k for k in self.entries if k.startswith("wallpaper/") and k.lower().endswith((".jpg", ".png"))
         )
+        icons_list = self.list_icons()
         return {
             "loaded": bool(self.entries or self.modules),
             "source_name": self.source_name,
             "metadata": self.metadata,
-            "icon_count": len(self.list_icons()),
+            "icon_count": len(icons_list),
+            "icons": icons_list,
             "launcher_count": len(self.list_launcher_icons()),
             "launcher_config": self.get_launcher_config(),
+            "launcher_assets": {
+                "has_bg": "launcher/icon_bg_default.png" in self.entries,
+                "has_cover": "launcher/icon_cover.png" in self.entries,
+                "has_mask": "launcher/icon_mask.png" in self.entries,
+            },
             "settings_icon_count": len(self.list_settings_icons()),
             "settings_strings": self.get_settings_strings(),
             "systemui_icon_count": len(self.list_systemui_icons()),
