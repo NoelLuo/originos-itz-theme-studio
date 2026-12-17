@@ -1620,32 +1620,104 @@ class ThemeProject:
             "world_clock_bg.png": solid_png(1080, 1920, (242, 247, 249, 255)),
         }
 
-    def load_bytes(self, raw_bytes: bytes, name: str = "theme.itz") -> None:
-        self.source_name = name
-        self.entries.clear()
-        self.modules.clear()
+    def _default_metadata(self) -> dict[str, str]:
+        return {
+            "id": str(int(time.time() * 1000)),
+            "version": "1.0.0",
+            "title": "Untitled",
+            "author": "Designer",
+            "designer": "Designer",
+            "description": "",
+            "sysromver": "17.0",
+        }
 
-        with zipfile.ZipFile(io.BytesIO(raw_bytes), "r") as zin:
-            for item in zin.infolist():
-                if item.is_dir():
-                    continue
-                data = zin.read(item.filename)
-                # Detect any root-level nested ZIP module (e.g. vivo, com.android.mms, com.vivo.wallet, etc.)
-                if "/" not in item.filename and not item.filename.lower().endswith((".zip", ".itz", ".apk", ".jar")) and data[:2] == b"PK":
-                    try:
-                        mod_entries: dict[str, bytes] = {}
-                        with zipfile.ZipFile(io.BytesIO(data), "r") as mzin:
-                            for mitem in mzin.infolist():
-                                if not mitem.is_dir():
-                                    mod_entries[mitem.filename] = mzin.read(mitem.filename)
-                        self.modules[item.filename] = mod_entries
-                        continue
-                    except zipfile.BadZipFile:
+    def load_bytes(self, raw_bytes: bytes, name: str = "theme.itz") -> str:
+        """Atomically parse a source .itz theme or replacement pack (themeicon/icons.zip).
+
+        Returns an optional notice string (e.g. when auto-unwrapping a replacement pack).
+        Never clears the currently loaded project if parsing fails.
+        """
+        if not raw_bytes:
+            raise ValueError("导入的文件为空")
+
+        try:
+            zin_top = zipfile.ZipFile(io.BytesIO(raw_bytes), "r")
+        except zipfile.BadZipFile as exc:
+            raise ValueError("不是有效的 .itz / ZIP 压缩包，请确认文件未损坏") from exc
+
+        notice = ""
+        payload_bytes = raw_bytes
+        with zin_top:
+            top_names = [i.filename for i in zin_top.infolist() if not i.is_dir()]
+            has_root_icons = any(n.startswith("icons/") for n in top_names)
+            has_root_modules = any(
+                "/" not in n and not n.lower().endswith((".zip", ".itz", ".apk", ".jar", ".xml", ".png", ".jpg", ".webp"))
+                for n in top_names
+            )
+            # Detect merged replacement pack (.itz containing themeicon/icons.zip)
+            if "themeicon/icons.zip" in top_names and not has_root_icons and not has_root_modules:
+                try:
+                    inner_bytes = zin_top.read("themeicon/icons.zip")
+                    with zipfile.ZipFile(io.BytesIO(inner_bytes), "r"):
                         pass
-                self.entries[item.filename] = data
+                    payload_bytes = inner_bytes
+                    notice = "检测到主题替换包结构，已自动提取内层主题 (themeicon/icons.zip)"
+                except Exception:
+                    pass
+
+        new_entries: dict[str, bytes] = {}
+        new_modules: dict[str, dict[str, bytes]] = {}
+        try:
+            with zipfile.ZipFile(io.BytesIO(payload_bytes), "r") as zin:
+                for item in zin.infolist():
+                    if item.is_dir():
+                        continue
+                    if item.flag_bits & 0x1:
+                        raise ValueError("该 .itz 包含加密条目，无法直接解析编辑（官方加密主题请先解密或改用未加密源主题）")
+                    try:
+                        data = zin.read(item.filename)
+                    except RuntimeError as exc:
+                        if "encrypted" in str(exc).lower():
+                            raise ValueError("该 .itz 包含加密条目，无法直接解析编辑") from exc
+                        raise ValueError(f"解压条目 {item.filename} 失败: {exc}") from exc
+                    except zipfile.BadZipFile as exc:
+                        raise ValueError(f"压缩包内条目 {item.filename} 已损坏: {exc}") from exc
+
+                    # Detect any root-level nested ZIP module (e.g. vivo, com.android.mms, com.vivo.wallet, etc.)
+                    if (
+                        "/" not in item.filename
+                        and not item.filename.lower().endswith((".zip", ".itz", ".apk", ".jar"))
+                        and data[:2] == b"PK"
+                    ):
+                        try:
+                            mod_entries: dict[str, bytes] = {}
+                            with zipfile.ZipFile(io.BytesIO(data), "r") as mzin:
+                                for mitem in mzin.infolist():
+                                    if not mitem.is_dir():
+                                        mod_entries[mitem.filename] = mzin.read(mitem.filename)
+                            new_modules[item.filename] = mod_entries
+                            continue
+                        except (zipfile.BadZipFile, RuntimeError):
+                            pass
+                    new_entries[item.filename] = data
+        except ValueError:
+            raise
+        except zipfile.BadZipFile as exc:
+            raise ValueError(f"ZIP 结构异常，无法解析: {exc}") from exc
+
+        if not new_entries and not new_modules:
+            raise ValueError("压缩包中未包含任何可用主题资源")
+
+        # Commit atomically only after full parse succeeds
+        self.source_name = name
+        self.entries = new_entries
+        self.modules = new_modules
+        self.metadata = self._default_metadata()
+        self._raw_description_xml = None
 
         if "description.xml" in self.entries:
             self._parse_description(self.entries["description.xml"].decode("utf-8", errors="replace"))
+        return notice
 
     def _parse_description(self, xml_text: str) -> None:
         self._raw_description_xml = xml_text

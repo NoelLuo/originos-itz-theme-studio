@@ -7,12 +7,13 @@ import json
 import mimetypes
 import subprocess
 import tempfile
+import threading
 import webbrowser
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 from apk_icon_extractor import extract_phone_icons_zip
 from itz_engine import (
@@ -49,6 +50,7 @@ BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
 
 PROJECT = ThemeProject()
+PROJECT_LOCK = threading.RLock()
 UPLOADED_BASE_REPL_BYTES: bytes | None = None
 
 
@@ -87,10 +89,50 @@ class StudioHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def _read_body(self) -> bytes:
+        te = (self.headers.get("Transfer-Encoding") or "").lower()
+        if "chunked" in te:
+            chunks = bytearray()
+            while True:
+                line = self.rfile.readline()
+                if not line:
+                    break
+                size_str = line.split(b";", 1)[0].strip()
+                if not size_str:
+                    continue
+                chunk_size = int(size_str, 16)
+                if chunk_size == 0:
+                    while True:
+                        trailer = self.rfile.readline()
+                        if not trailer or trailer in (b"\r\n", b"\n"):
+                            break
+                    break
+                remaining = chunk_size
+                while remaining > 0:
+                    part = self.rfile.read(min(remaining, 1024 * 1024))
+                    if not part:
+                        break
+                    chunks.extend(part)
+                    remaining -= len(part)
+                self.rfile.readline()
+            return bytes(chunks)
+
+        length = int(self.headers.get("Content-Length", "0") or "0")
+        if length <= 0:
+            return b""
+        buf = bytearray()
+        remaining = length
+        while remaining > 0:
+            part = self.rfile.read(min(remaining, 4 * 1024 * 1024))
+            if not part:
+                break
+            buf.extend(part)
+            remaining -= len(part)
+        return bytes(buf)
+
     def _read_json(self) -> dict[str, Any]:
-        length = int(self.headers.get("Content-Length", "0"))
-        raw = self.rfile.read(length) if length > 0 else b"{}"
-        return json.loads(raw.decode("utf-8"))
+        raw = self._read_body()
+        return json.loads(raw.decode("utf-8")) if raw else {}
 
     def do_GET(self) -> None:
         parsed = urlparse(self.path)
@@ -106,7 +148,9 @@ class StudioHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/summary":
-            self._send_json(PROJECT.get_summary())
+            with PROJECT_LOCK:
+                summary = PROJECT.get_summary()
+            self._send_json(summary)
             return
 
         if path == "/api/icons":
@@ -239,12 +283,13 @@ class StudioHandler(BaseHTTPRequestHandler):
             scope = qs.get("scope", ["root"])[0]
             name = qs.get("name", [""])[0]
             data: bytes | None = None
-            if scope == "root":
-                data = PROJECT.entries.get(name)
-            elif scope == "icons":
-                data = PROJECT.entries.get(f"icons/{name}")
-            elif scope in PROJECT.modules:
-                data = PROJECT.modules[scope].get(name)
+            with PROJECT_LOCK:
+                if scope == "root":
+                    data = PROJECT.entries.get(name)
+                elif scope == "icons":
+                    data = PROJECT.entries.get(f"icons/{name}")
+                elif scope in PROJECT.modules:
+                    data = PROJECT.modules[scope].get(name)
 
             if data is None:
                 self.send_error(HTTPStatus.NOT_FOUND, "Asset not found")
@@ -488,19 +533,39 @@ class StudioHandler(BaseHTTPRequestHandler):
                 title = (body.get("title") or "我的 OriginOS 主题").strip()
                 author = (body.get("author") or "Designer").strip()
                 sysromver = (body.get("sysromver") or "17.0").strip()
-                PROJECT.new_blank(title=title, author=author, sysromver=sysromver)
-                self._send_json(PROJECT.get_summary())
+                with PROJECT_LOCK:
+                    PROJECT.new_blank(title=title, author=author, sysromver=sysromver)
+                    summary = PROJECT.get_summary()
+                self._send_json(summary)
                 return
 
             if path == "/api/load-upload":
-                body = self._read_json()
-                filename = body.get("filename", "theme.itz")
-                b64 = body.get("data", "")
-                if "," in b64:
-                    b64 = b64.split(",", 1)[1]
-                raw = base64.b64decode(b64)
-                PROJECT.load_bytes(raw, name=filename)
-                self._send_json(PROJECT.get_summary())
+                qs = parse_qs(parsed.query)
+                ctype = (self.headers.get("Content-Type") or "").lower()
+                if "application/json" in ctype:
+                    body = self._read_json()
+                    filename = str(body.get("filename") or "theme.itz")
+                    b64 = str(body.get("data") or "")
+                    if "," in b64:
+                        b64 = b64.split(",", 1)[1]
+                    raw = base64.b64decode(b64)
+                else:
+                    raw = self._read_body()
+                    filename = (
+                        qs.get("filename", [""])[0]
+                        or unquote(self.headers.get("X-Filename", ""))
+                        or "theme.itz"
+                    )
+                try:
+                    with PROJECT_LOCK:
+                        notice = PROJECT.load_bytes(raw, name=filename)
+                        summary = PROJECT.get_summary()
+                except ValueError as exc:
+                    self._send_json({"error": str(exc)}, status=400)
+                    return
+                if notice:
+                    summary["load_notice"] = notice
+                self._send_json(summary)
                 return
 
             if path == "/api/load-path":
@@ -509,8 +574,16 @@ class StudioHandler(BaseHTTPRequestHandler):
                 if not p.is_file():
                     self._send_json({"error": f"File not found: {p}"}, status=404)
                     return
-                PROJECT.load_bytes(p.read_bytes(), name=p.name)
-                self._send_json(PROJECT.get_summary())
+                try:
+                    with PROJECT_LOCK:
+                        notice = PROJECT.load_bytes(p.read_bytes(), name=p.name)
+                        summary = PROJECT.get_summary()
+                except ValueError as exc:
+                    self._send_json({"error": str(exc)}, status=400)
+                    return
+                if notice:
+                    summary["load_notice"] = notice
+                self._send_json(summary)
                 return
 
             if path == "/api/metadata":
@@ -969,11 +1042,19 @@ class StudioHandler(BaseHTTPRequestHandler):
 
             if path == "/api/upload-base-replacement-pack":
                 global UPLOADED_BASE_REPL_BYTES
-                body = self._read_json()
-                b64 = body.get("data", "")
-                if "," in b64:
-                    b64 = b64.split(",", 1)[1]
-                UPLOADED_BASE_REPL_BYTES = base64.b64decode(b64)
+                ctype = (self.headers.get("Content-Type") or "").lower()
+                if "application/json" in ctype:
+                    body = self._read_json()
+                    b64 = str(body.get("data") or "")
+                    if "," in b64:
+                        b64 = b64.split(",", 1)[1]
+                    raw_base = base64.b64decode(b64)
+                else:
+                    raw_base = self._read_body()
+                if not raw_base:
+                    self._send_json({"error": "上传的基础底包为空"}, status=400)
+                    return
+                UPLOADED_BASE_REPL_BYTES = raw_base
                 self._send_json({"ok": True, "bytes": len(UPLOADED_BASE_REPL_BYTES)})
                 return
 

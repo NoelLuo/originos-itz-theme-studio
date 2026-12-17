@@ -1022,12 +1022,12 @@
     let currentIconPage = 1;
     let cacheBust = Date.now();
 
-    function toast(msg) {
+    function toast(msg, duration = 2800) {
       const el = document.getElementById('toast');
       el.textContent = msg;
       el.style.display = 'block';
       clearTimeout(el._t);
-      el._t = setTimeout(() => el.style.display = 'none', 2800);
+      el._t = setTimeout(() => el.style.display = 'none', duration);
     }
 
     function assetUrl(scope, name) {
@@ -1384,10 +1384,22 @@
     }
 
     async function fetchSummary() {
-      const res = await fetch('/api/summary');
-      summary = await res.json();
-      cacheBust = Date.now();
-      renderSummary();
+      if (window.location.protocol === 'file:') {
+        const badge = document.getElementById('loadedBadge');
+        if (badge) badge.textContent = '请通过 server.py 启动访问';
+        toast('请运行 python server.py 或双击 start.bat，通过 http://127.0.0.1:18765/ 打开，不要直接双击 index.html', 6500);
+        return;
+      }
+      try {
+        const res = await fetch('/api/summary');
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        summary = await res.json();
+        cacheBust = Date.now();
+        renderSummary();
+      } catch (err) {
+        console.error('fetchSummary failed:', err);
+        toast(`获取主题状态失败：${err.message || err}（请确认 server.py 正在运行）`, 5000);
+      }
     }
 
     function renderSummary() {
@@ -1676,345 +1688,6 @@
         `;
         grid.appendChild(div);
       });
-    }
-
-    async function loadSystemUiIcons() {
-      const q = (document.getElementById('systemuiSearch')?.value || '').trim();
-      const res = await fetch(`/api/systemui-icons?q=${encodeURIComponent(q)}`);
-      const data = await res.json();
-      const grid = document.getElementById('systemuiIconGrid');
-      grid.innerHTML = '';
-      if (data.items.length === 0) {
-        grid.innerHTML = '<div style="grid-column:1/-1;color:var(--muted);font-size:12px;">未找到匹配的图标</div>';
-        return;
-      }
-      data.items.forEach(({ name, label, customized }) => {
-        const div = document.createElement('div');
-        div.className = 'icon-item';
-        div.title = `${label ? label + ' - ' : ''}点击${customized ? '替换' : '绘制'} ${name}`;
-        div.onclick = () => pickAsset('systemui_both', name, 'image/*', false);
-        const mediaHtml = customized
-          ? `<img src="${assetUrl('com.android.systemui', name)}" loading="lazy" />`
-          : `<div class="icon-placeholder">◐</div>`;
-        div.innerHTML = `
-          <span class="icon-state ${customized ? 'custom' : 'default'}">${customized ? '已绘' : '默认'}</span>
-          ${mediaHtml}
-          <div class="app-label">${label || name.replace(/\.png$/i, '')}</div>
-          <div class="pkg">${name}</div>
-        `;
-        grid.appendChild(div);
-      });
-    }
-
-    async function saveSettingsStrings() {
-      const payload = {};
-      document.querySelectorAll('#settingsStringsGrid input[data-str-key]').forEach(inp => {
-        payload[inp.dataset.strKey] = inp.value;
-      });
-      const res = await fetch('/api/settings-strings', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      if (res.ok) {
-        toast('设置页文本已保存');
-        await fetchSummary();
-      }
-    }
-
-    async function saveSystemUiColors() {
-      const payload = {
-        qs_main_color: document.getElementById('colorQsMain').value,
-        switcher_text_light: document.getElementById('colorSwitcherText').value,
-        statusbar_text_color: document.getElementById('colorStatusbarText').value,
-        battery_text_black: document.getElementById('colorBatteryBlack').value,
-        battery_text_white: document.getElementById('colorBatteryWhite').value,
-      };
-      const res = await fetch('/api/systemui-colors', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      if (res.ok) {
-        toast('控制中心与状态栏配色已保存');
-        await fetchSummary();
-      }
-    }
-
-    async function refreshModuleSelect() {
-      const sel = document.getElementById('moduleSelect');
-      if (!sel || !summary || !summary.modules) return;
-      const prev = sel.value || 'com.android.mms';
-      sel.innerHTML = summary.modules.map(m => `<option value="${m}">${m}</option>`).join('');
-      if (summary.modules.includes(prev)) sel.value = prev;
-      await loadModuleDetail();
-    }
-
-    async function loadModuleDetail() {
-      const modName = document.getElementById('moduleSelect')?.value;
-      if (!modName) return;
-      const res = await fetch(`/api/module-detail?name=${encodeURIComponent(modName)}`);
-      const data = await res.json();
-      document.getElementById('moduleDescText').textContent = `${data.title} — 已绘制 ${data.custom_total} 项，点击任意卡片即可替换或上传。`;
-      document.getElementById('moduleXmlEditor').value = data.xml || '';
-      const grid = document.getElementById('moduleAssetGrid');
-      grid.innerHTML = '';
-      if (data.items.length === 0) {
-        grid.innerHTML = '<div style="grid-column:1/-1;color:var(--muted);font-size:12px;">该模块暂无预设图片项，可点击上方「+ 新增/上传图片资源」直接添加。</div>';
-        return;
-      }
-      data.items.forEach(({ name, label, customized }) => {
-        const div = document.createElement('div');
-        div.className = 'icon-item';
-        div.title = `${label ? label + ' - ' : ''}点击${customized ? '替换' : '上传'} ${name}`;
-        div.onclick = () => pickAsset(modName, name, 'image/*', false);
-        const mediaHtml = customized
-          ? `<img src="${assetUrl(modName, name)}" loading="lazy" />`
-          : `<div class="icon-placeholder">❖</div>`;
-        div.innerHTML = `
-          <span class="icon-state ${customized ? 'custom' : 'default'}">${customized ? '已绘' : '默认'}</span>
-          ${mediaHtml}
-          <div class="app-label">${label || name}</div>
-          <div class="pkg">${name}</div>
-        `;
-        grid.appendChild(div);
-      });
-    }
-
-    async function saveModuleXml() {
-      const modName = document.getElementById('moduleSelect').value;
-      const xml = document.getElementById('moduleXmlEditor').value;
-      const res = await fetch('/api/module-xml', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ module: modName, xml }),
-      });
-      if (res.ok) {
-        toast(`已保存 ${modName}/theme_values.xml`);
-        await fetchSummary();
-      }
-    }
-
-    function addCustomModule() {
-      const name = prompt('请输入系统模块包名（例如 com.vivo.gallery 或 com.android.dialer）：');
-      if (!name || !name.trim()) return;
-      const sel = document.getElementById('moduleSelect');
-      const clean = name.trim();
-      if (![...sel.options].some(o => o.value === clean)) {
-        const opt = document.createElement('option');
-        opt.value = clean;
-        opt.textContent = clean;
-        sel.appendChild(opt);
-      }
-      sel.value = clean;
-      loadModuleDetail();
-    }
-
-    function addModuleAsset() {
-      const modName = document.getElementById('moduleSelect').value;
-      const fname = prompt(`请输入要上传到 ${modName} 的文件名（如 sms_left_bg.9.png 或 clock_dial.png）：`);
-      if (!fname || !fname.trim()) return;
-      pickAsset(modName, fname.trim(), 'image/*', false);
-    }
-
-    async function quickVolumeColors() {
-      const res = await fetch('/api/module-quick', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'volume_color',
-          progress: document.getElementById('volProgColor').value,
-          bg: document.getElementById('volBgColor').value,
-          icon: document.getElementById('volIconColor').value,
-        }),
-      });
-      const d = await res.json();
-      toast(d.msg || '完成');
-      await fetchSummary();
-    }
-
-    async function quickMmsBubble() {
-      const color = document.getElementById('mmsBubbleColor').value;
-      const res = await fetch('/api/module-quick', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'mms_bubble', color }),
-      });
-      const d = await res.json();
-      toast(d.msg || '完成');
-      document.getElementById('moduleSelect').value = 'com.android.mms';
-      await fetchSummary();
-    }
-
-    function quickPickModule(action, slot = '') {
-      const input = document.createElement('input');
-      input.type = 'file';
-      input.accept = 'image/*';
-      input.onchange = () => {
-        const f = input.files[0];
-        if (!f) return;
-        const r = new FileReader();
-        r.onload = async () => {
-          const res = await fetch('/api/module-quick', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ action, data: r.result, slot }),
-          });
-          const d = await res.json();
-          toast(d.msg || '完成');
-          await fetchSummary();
-        };
-        r.readAsDataURL(f);
-      };
-      input.click();
-    }
-
-    function renderExtras() {
-      const ex = (summary && summary.extras) || { font_name: '', font_size: 0, ringtones: [], lockscreen_files: [] };
-      const fontMeta = document.getElementById('fontMetaText');
-      const fontPrev = document.getElementById('fontPreviewText');
-      if (ex.font_name) {
-        fontMeta.textContent = `已加载: ${ex.font_name} (${(ex.font_size / 1024 / 1024).toFixed(2)} MB)`;
-        const styleId = 'dynamic-theme-font-style';
-        let st = document.getElementById(styleId);
-        if (!st) {
-          st = document.createElement('style');
-          st.id = styleId;
-          document.head.appendChild(st);
-        }
-        st.textContent = `@font-face { font-family: 'ThemeCustomFont'; src: url('${assetUrl('root', ex.font_name)}'); }`;
-        fontPrev.style.fontFamily = "'ThemeCustomFont', sans-serif";
-      } else {
-        fontMeta.textContent = '未设置自定义字体（使用系统默认字体）';
-        fontPrev.style.fontFamily = 'inherit';
-      }
-
-      const lsBox = document.getElementById('lockscreenStatusBox');
-      if (ex.lockscreen_files && ex.lockscreen_files.length > 0) {
-        lsBox.innerHTML = `<span style="font-weight:600;color:var(--text);">已生成/导入 ${ex.lockscreen_files.length} 个锁屏文件：</span>` +
-          ex.lockscreen_files.slice(0, 12).join(', ') +
-          (ex.lockscreen_files.length > 12 ? ` ... 等共 ${ex.lockscreen_files.length} 项` : '');
-      } else {
-        lsBox.textContent = '未生成自定义锁屏包（当前使用静态锁屏壁纸，点右上角“保存并生成锁屏”即可创建）。';
-      }
-
-      if (ex.lockscreen_cfg) {
-        const lc = ex.lockscreen_cfg;
-        document.getElementById('lsClockX').value = lc.clock_x ?? 540;
-        document.getElementById('lsClockY').value = lc.clock_y ?? 280;
-        document.getElementById('lsClockSize').value = lc.clock_size ?? 150;
-        document.getElementById('lsClockColor').value = lc.clock_color || '#ffffff';
-        document.getElementById('lsDateY').value = lc.date_y ?? 440;
-        document.getElementById('lsDateSize').value = lc.date_size ?? 36;
-        document.getElementById('lsDateColor').value = lc.date_color || '#e2f1f5';
-        document.getElementById('lsTagline').value = lc.tagline ?? '向右滑动解锁';
-        document.getElementById('lsTaglineColor').value = lc.tagline_color || '#ffffff';
-        document.getElementById('lsFgX').value = lc.fg_x ?? 0;
-        document.getElementById('lsFgY').value = lc.fg_y ?? 360;
-        document.getElementById('lsFgScale').value = lc.fg_scale ?? 100;
-        document.getElementById('lsSliderEnabled').checked = lc.slider_enabled !== false;
-        document.getElementById('lsXmlEditor').value = lc.xml || '';
-      }
-
-      const slots = [
-        ['ringtone', '来电铃声'],
-        ['notification', '通知 / 短信提示音'],
-        ['alarm', '闹钟铃声'],
-        ['lock', '锁屏 / 充电音效'],
-      ];
-      document.getElementById('ringtoneGrid').innerHTML = slots.map(([slot, label]) => {
-        const matched = (ex.ringtones || []).find(r => r.startsWith(`ringtones/${slot}.`));
-        return `
-          <div style="border:1px solid var(--border);border-radius:8px;padding:10px;background:var(--card);display:flex;flex-direction:column;gap:8px;">
-            <div style="display:flex;justify-content:space-between;align-items:center;">
-              <span style="font-size:12px;font-weight:600;">${label}</span>
-              <button onclick="pickExtraFile('ringtone', '.mp3,.ogg,.wav', '${slot}')">上传音频</button>
-            </div>
-            ${matched
-              ? `<audio controls src="${assetUrl('root', matched)}" style="width:100%;height:32px;"></audio>`
-              : `<span style="font-size:11px;color:var(--muted);">未设置（使用系统默认）</span>`
-            }
-          </div>
-        `;
-      }).join('');
-    }
-
-    function pickExtraFile(kind, accept, slot = '') {
-      const input = document.createElement('input');
-      input.type = 'file';
-      input.accept = accept;
-      input.onchange = () => {
-        const f = input.files[0];
-        if (!f) return;
-        const r = new FileReader();
-        r.onload = async () => {
-          toast(`正在上传 ${f.name}...`);
-          const res = await fetch('/api/extras/upload', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ kind, filename: f.name, slot, data: r.result }),
-          });
-          const d = await res.json();
-          toast(d.msg || '完成');
-          await fetchSummary();
-        };
-        r.readAsDataURL(f);
-      };
-      input.click();
-    }
-
-    async function clearExtras(prefix) {
-      const res = await fetch(`/api/extras?prefix=${encodeURIComponent(prefix)}`, { method: 'DELETE' });
-      if (res.ok) {
-        toast('已清除');
-        await fetchSummary();
-      }
-    }
-
-    function previewLockscreenLive() {
-      if (previewMode !== 'lockscreen') setPreviewMode('lockscreen');
-      else renderPhonePreview();
-    }
-
-    async function saveLockscreenVisual() {
-      const payload = {
-        clock_x: parseInt(document.getElementById('lsClockX').value || '540', 10),
-        clock_y: parseInt(document.getElementById('lsClockY').value || '280', 10),
-        clock_size: parseInt(document.getElementById('lsClockSize').value || '150', 10),
-        clock_color: document.getElementById('lsClockColor').value,
-        date_y: parseInt(document.getElementById('lsDateY').value || '440', 10),
-        date_size: parseInt(document.getElementById('lsDateSize').value || '36', 10),
-        date_color: document.getElementById('lsDateColor').value,
-        tagline: document.getElementById('lsTagline').value,
-        tagline_color: document.getElementById('lsTaglineColor').value,
-        fg_x: parseInt(document.getElementById('lsFgX').value || '0', 10),
-        fg_y: parseInt(document.getElementById('lsFgY').value || '360', 10),
-        fg_scale: parseInt(document.getElementById('lsFgScale').value || '100', 10),
-        slider_enabled: document.getElementById('lsSliderEnabled').checked,
-      };
-      const res = await fetch('/api/lockscreen/save', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      if (res.ok) {
-        toast('已生成 lockscreen/manifest.xml');
-        await fetchSummary();
-        setPreviewMode('lockscreen');
-      }
-    }
-
-    async function saveLockscreenXmlRaw() {
-      const xml = document.getElementById('lsXmlEditor').value;
-      const res = await fetch('/api/lockscreen/xml', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ xml }),
-      });
-      if (res.ok) {
-        toast('已保存锁屏 XML 源码');
-        await fetchSummary();
-      }
     }
 
     function setPreviewMode(mode) {
@@ -2402,25 +2075,28 @@
       const input = document.createElement('input');
       input.type = 'file';
       input.accept = '.itz,.zip';
-      input.onchange = () => {
+      input.onchange = async () => {
         const f = input.files[0];
         if (!f) return;
-        const r = new FileReader();
-        r.onload = async () => {
-          toast(`正在加载基础底包 ${f.name}...`);
-          const res = await fetch('/api/upload-base-replacement-pack', {
+        const sizeMb = (f.size / 1048576).toFixed(1);
+        toast(`正在上传基础底包 ${f.name} (${sizeMb} MB)...`, 15000);
+        try {
+          const res = await fetch(`/api/upload-base-replacement-pack?filename=${encodeURIComponent(f.name)}`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ data: r.result }),
+            headers: { 'Content-Type': 'application/octet-stream' },
+            body: f,
           });
           if (res.ok) {
             toast('基础底包已加载，继续打包...');
             onUploaded();
           } else {
-            toast('基础底包加载失败');
+            const err = await res.json().catch(() => ({}));
+            toast(`基础底包加载失败：${err.error || 'HTTP ' + res.status}`, 5000);
           }
-        };
-        r.readAsDataURL(f);
+        } catch (err) {
+          console.error('upload base replacement pack failed:', err);
+          toast(`基础底包上传失败：${err.message || err}`, 5000);
+        }
       };
       input.click();
     }
@@ -2478,28 +2154,57 @@
       }
     }
 
-    // Upload .itz via file picker or drag & drop
-    function uploadItzFile(file) {
-      const reader = new FileReader();
-      reader.onload = async () => {
-        toast(`正在解析 ${file.name}...`);
-        const res = await fetch('/api/load-upload', {
+    // Upload .itz via file picker or drag & drop (binary stream to avoid Base64/JSON memory bloat)
+    let isUploadingItz = false;
+    async function uploadItzFile(file) {
+      if (!file) return;
+      if (window.location.protocol === 'file:') {
+        toast('请先运行 python server.py 或双击 start.bat，通过 http://127.0.0.1:18765/ 访问', 6000);
+        return;
+      }
+      if (isUploadingItz) {
+        toast('已有主题正在解析中，请稍候...');
+        return;
+      }
+      isUploadingItz = true;
+      const badge = document.getElementById('loadedBadge');
+      const prevBadge = badge ? badge.textContent : '';
+      const sizeMb = (file.size / 1048576).toFixed(1);
+      if (badge) badge.textContent = `解析中: ${file.name} (${sizeMb} MB)...`;
+      toast(`正在上传并解析 ${file.name} (${sizeMb} MB)...`, 30000);
+      try {
+        const res = await fetch(`/api/load-upload?filename=${encodeURIComponent(file.name)}`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ filename: file.name, data: reader.result }),
+          headers: { 'Content-Type': 'application/octet-stream' },
+          body: file,
         });
+        const data = await res.json().catch(() => ({}));
         if (res.ok) {
-          toast(`已加载 ${file.name}`);
-          await fetchSummary();
+          summary = data;
+          cacheBust = Date.now();
+          renderSummary();
+          const msg = data.load_notice
+            ? `已加载 ${file.name}（${data.load_notice}）`
+            : `已加载 ${file.name}`;
+          toast(msg, data.load_notice ? 5000 : 3000);
         } else {
-          toast('加载失败，请确认是否为有效的 .itz 文件');
+          if (badge) badge.textContent = prevBadge || '未加载主题';
+          toast(`加载失败：${data.error || '请确认是否为有效的 .itz 文件'}`, 6000);
         }
-      };
-      reader.readAsDataURL(file);
+      } catch (err) {
+        console.error('uploadItzFile failed:', err);
+        if (badge) badge.textContent = prevBadge || '未加载主题';
+        toast(`导入失败：${err.message || err}（请确认 server.py 正在运行）`, 6000);
+      } finally {
+        isUploadingItz = false;
+        const inp = document.getElementById('itzFileInput');
+        if (inp) inp.value = '';
+      }
     }
 
     document.getElementById('itzFileInput').addEventListener('change', e => {
-      if (e.target.files[0]) uploadItzFile(e.target.files[0]);
+      const f = e.target.files[0];
+      if (f) uploadItzFile(f);
     });
 
     const overlay = document.getElementById('dropOverlay');
@@ -2509,7 +2214,7 @@
       e.preventDefault();
       overlay.style.display = 'none';
       const f = e.dataTransfer.files[0];
-      if (f && (f.name.endsWith('.itz') || f.name.endsWith('.zip'))) {
+      if (f && (f.name.toLowerCase().endsWith('.itz') || f.name.toLowerCase().endsWith('.zip'))) {
         uploadItzFile(f);
       }
     });

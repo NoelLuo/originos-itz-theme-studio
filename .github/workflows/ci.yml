@@ -26,6 +26,22 @@ jobs:
           python -m py_compile server.py itz_engine.py apk_icon_extractor.py \
             .agents/skills/originos-itz-theme/scripts/verify_itz.py
 
+      - name: Check frontend inline JS syntax
+        run: |
+          python - <<'PY'
+          import re, subprocess, tempfile, os
+          html = open("static/index.html", encoding="utf-8").read()
+          m = re.search(r"<script>(.*)</script>", html, re.S)
+          assert m, "Missing <script> block"
+          with tempfile.NamedTemporaryFile("w", suffix=".js", encoding="utf-8", delete=False) as tf:
+              tf.write(m.group(1))
+              p = tf.name
+          try:
+              subprocess.run(["node", "--check", p], check=True)
+          finally:
+              os.unlink(p)
+          PY
+
       - name: Validate SuperCard map, round-trip export, and /api/asset MIME
         run: |
           python - <<'PY'
@@ -109,6 +125,53 @@ jobs:
                   with urllib.request.urlopen(url, timeout=5) as resp:
                       got = resp.headers.get_content_type()
                       assert got == expected_mime, f"{name}: expected {expected_mime}, got {got}"
+
+              # Verify binary stream /api/load-upload for source .itz
+              req = urllib.request.Request(
+                  f"http://127.0.0.1:{port}/api/load-upload?filename=stream_test.itz",
+                  data=data,
+                  headers={"Content-Type": "application/octet-stream"},
+                  method="POST",
+              )
+              with urllib.request.urlopen(req, timeout=10) as resp:
+                  res_json = json.loads(resp.read().decode("utf-8"))
+                  assert res_json["loaded"] is True
+                  assert res_json["source_name"] == "stream_test.itz"
+                  assert res_json["metadata"]["title"] == "CI Smoke Theme"
+
+              # Verify replacement pack auto-unwrap (themeicon/icons.zip)
+              import zipfile
+              repl_buf = io.BytesIO()
+              with zipfile.ZipFile(repl_buf, "w") as rz:
+                  rz.writestr("description.xml", "<theme><titles><title>Outer</title></titles></theme>")
+                  rz.writestr("themeicon/icons.zip", data)
+              req_repl = urllib.request.Request(
+                  f"http://127.0.0.1:{port}/api/load-upload?filename=repl_test.itz",
+                  data=repl_buf.getvalue(),
+                  headers={"Content-Type": "application/octet-stream"},
+                  method="POST",
+              )
+              with urllib.request.urlopen(req_repl, timeout=10) as resp:
+                  res_repl = json.loads(resp.read().decode("utf-8"))
+                  assert res_repl["metadata"]["title"] == "CI Smoke Theme"
+                  assert "themeicon/icons.zip" in res_repl.get("load_notice", "")
+
+              # Verify invalid .itz returns HTTP 400 and does NOT clear existing project
+              bad_req = urllib.request.Request(
+                  f"http://127.0.0.1:{port}/api/load-upload?filename=broken.itz",
+                  data=b"not a valid zip file",
+                  headers={"Content-Type": "application/octet-stream"},
+                  method="POST",
+              )
+              try:
+                  urllib.request.urlopen(bad_req, timeout=5)
+                  raise AssertionError("Expected HTTP 400 for invalid .itz")
+              except urllib.error.HTTPError as e:
+                  assert e.code == 400, f"Expected 400, got {e.code}"
+              with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/summary", timeout=5) as resp:
+                  after_bad = json.loads(resp.read().decode("utf-8"))
+                  assert after_bad["loaded"] is True
+                  assert after_bad["metadata"]["title"] == "CI Smoke Theme"
           finally:
               httpd.shutdown()
               httpd.server_close()
