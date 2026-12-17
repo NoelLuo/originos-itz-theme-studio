@@ -194,6 +194,11 @@
       object-fit: contain;
       border: 1px solid var(--border);
     }
+    img.is-missing-img {
+      object-fit: contain !important;
+      opacity: 1 !important;
+      background: rgba(148, 163, 184, 0.08) !important;
+    }
     .icon-toolbar {
       display: flex;
       gap: 10px;
@@ -616,9 +621,9 @@
             <div style="display:flex; justify-content:space-between; align-items:center; gap:14px; flex-wrap:wrap;">
               <div style="display:flex; align-items:center; gap:14px;">
                 <div style="position:relative; width:72px; height:72px; border-radius:16px; overflow:hidden; border:1px solid var(--border); background:repeating-conic-gradient(var(--checker-a) 0% 25%, var(--checker-b) 0% 50%) 50% / 12px 12px; flex-shrink:0;" title="底衬 + icon_mask 裁切原图 + 前景覆盖 叠图预览">
-                  <img id="launcherPreviewBg" style="position:absolute; inset:0; width:100%; height:100%; object-fit:contain;" onerror="this.style.display='none'" />
+                  <img id="launcherPreviewBg" data-hide-on-error="1" style="position:absolute; inset:0; width:100%; height:100%; object-fit:contain;" />
                   <div id="launcherPreviewApp" style="position:absolute; inset:0; background:linear-gradient(135deg,#3b82f6,#6366f1); display:flex; align-items:center; justify-content:center; color:#fff; font-weight:700; font-size:15px;">App</div>
-                  <img id="launcherPreviewCover" style="position:absolute; inset:0; width:100%; height:100%; object-fit:contain;" onerror="this.style.display='none'" />
+                  <img id="launcherPreviewCover" data-hide-on-error="1" style="position:absolute; inset:0; width:100%; height:100%; object-fit:contain;" />
                 </div>
                 <div>
                   <div style="font-size:13px; font-weight:600; margin-bottom:4px;">未单独绘制图标的统一样式 (launcher/)</div>
@@ -736,11 +741,11 @@
               </div>
               <div style="display:flex; gap:18px; justify-content:center; align-items:center; height:140px; background:repeating-conic-gradient(var(--checker-a) 0% 25%, var(--checker-b) 0% 50%) 50% / 16px 16px; border-radius:8px; border:1px solid var(--border);">
                 <div style="text-align:center;">
-                  <img id="thumbSwitchOn" style="height:46px; object-fit:contain;" onerror="this.style.opacity=0.2" />
+                  <img id="thumbSwitchOn" data-compact-empty="1" style="height:46px; width:76px; object-fit:contain;" />
                   <div style="font-size:11px;color:var(--muted);margin-top:4px;">开启态 (ON)</div>
                 </div>
                 <div style="text-align:center;">
-                  <img id="thumbSwitchOff" style="height:46px; object-fit:contain;" onerror="this.style.opacity=0.2" />
+                  <img id="thumbSwitchOff" data-compact-empty="1" style="height:46px; width:76px; object-fit:contain;" />
                   <div style="font-size:11px;color:var(--muted);margin-top:4px;">关闭态 (OFF)</div>
                 </div>
               </div>
@@ -758,15 +763,15 @@
               </div>
               <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:8px; text-align:center; padding:12px; background:var(--surface-sub); border-radius:8px; border:1px solid var(--border);">
                 <div>
-                  <img id="thumbPinKey" style="width:52px;height:52px;object-fit:contain;" onerror="this.style.opacity=0.2" />
+                  <img id="thumbPinKey" data-compact-empty="1" style="width:52px;height:52px;object-fit:contain;" />
                   <div style="font-size:11px;color:var(--muted);">密码按键圆底</div>
                 </div>
                 <div>
-                  <img id="thumbPinDot" style="width:36px;height:52px;object-fit:contain;" onerror="this.style.opacity=0.2" />
+                  <img id="thumbPinDot" data-compact-empty="1" style="width:44px;height:52px;object-fit:contain;" />
                   <div style="font-size:11px;color:var(--muted);">星芒密码点</div>
                 </div>
                 <div>
-                  <img id="thumbQuickLockBg" style="width:52px;height:52px;object-fit:contain;" onerror="this.style.opacity=0.2" />
+                  <img id="thumbQuickLockBg" data-compact-empty="1" style="width:52px;height:52px;object-fit:contain;" />
                   <div style="font-size:11px;color:var(--muted);">锁屏快捷圆底</div>
                 </div>
               </div>
@@ -782,12 +787,12 @@
                 </div>
               </div>
               <div style="display:flex; flex-direction:column; gap:10px; justify-content:center; padding:14px; height:150px; background:repeating-conic-gradient(var(--checker-a) 0% 25%, var(--checker-b) 0% 50%) 50% / 16px 16px; border-radius:8px; border:1px solid var(--border);">
-                <div onclick="quickPickModule('mms_left_img')" title="点击上传左侧(接收)气泡图" style="align-self:flex-start; max-width:80%; cursor:pointer; position:relative; padding:8px 14px; font-size:12px; color:#1e2430;">
-                  <img id="thumbQuickMmsLeft" style="position:absolute; inset:0; width:100%; height:100%; object-fit:fill; z-index:0;" onerror="this.style.opacity=0.2" />
+                <div onclick="quickPickModule('mms_left_img')" title="点击上传左侧(接收)气泡图" style="align-self:flex-start; max-width:80%; cursor:pointer; position:relative; padding:8px 14px; font-size:12px; color:#1e2430; background:rgba(255,255,255,0.75); border-radius:12px;">
+                  <img id="thumbQuickMmsLeft" data-hide-on-error="1" style="position:absolute; inset:0; width:100%; height:100%; object-fit:fill; z-index:0;" />
                   <span style="position:relative; z-index:1;">对方消息：验证码 5857</span>
                 </div>
-                <div onclick="quickPickModule('mms_right_img')" title="点击上传右侧(发送)气泡图" style="align-self:flex-end; max-width:80%; cursor:pointer; position:relative; padding:8px 14px; font-size:12px; color:#1e2430;">
-                  <img id="thumbQuickMmsRight" style="position:absolute; inset:0; width:100%; height:100%; object-fit:fill; z-index:0;" onerror="this.style.opacity=0.2" />
+                <div onclick="quickPickModule('mms_right_img')" title="点击上传右侧(发送)气泡图" style="align-self:flex-end; max-width:80%; cursor:pointer; position:relative; padding:8px 14px; font-size:12px; color:#1e2430; background:rgba(152,215,225,0.75); border-radius:12px;">
+                  <img id="thumbQuickMmsRight" data-hide-on-error="1" style="position:absolute; inset:0; width:100%; height:100%; object-fit:fill; z-index:0;" />
                   <span style="position:relative; z-index:1;">我方消息：好的收到~</span>
                 </div>
               </div>
@@ -805,17 +810,17 @@
               </div>
               <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:8px; text-align:center;">
                 <div style="background:var(--card);border:1px solid var(--border);border-radius:8px;padding:8px;">
-                  <img id="thumbQuickWifi" style="width:48px;height:48px;object-fit:contain;" onerror="this.style.opacity=0.2" />
+                  <img id="thumbQuickWifi" data-compact-empty="1" style="width:48px;height:48px;object-fit:contain;" />
                   <div style="font-size:11px;margin:4px 0;">Wi-Fi</div>
                   <button onclick="quickPickModule('wifi_avatar')" style="font-size:11px;padding:4px 8px;">选图</button>
                 </div>
                 <div style="background:var(--card);border:1px solid var(--border);border-radius:8px;padding:8px;">
-                  <img id="thumbQuickData" style="width:48px;height:48px;object-fit:contain;" onerror="this.style.opacity=0.2" />
+                  <img id="thumbQuickData" data-compact-empty="1" style="width:48px;height:48px;object-fit:contain;" />
                   <div style="font-size:11px;margin:4px 0;">移动数据</div>
                   <button onclick="quickPickModule('data_avatar')" style="font-size:11px;padding:4px 8px;">选图</button>
                 </div>
                 <div style="background:var(--card);border:1px solid var(--border);border-radius:8px;padding:8px;">
-                  <img id="thumbQuickBt" style="width:48px;height:48px;object-fit:contain;" onerror="this.style.opacity=0.2" />
+                  <img id="thumbQuickBt" data-compact-empty="1" style="width:48px;height:48px;object-fit:contain;" />
                   <div style="font-size:11px;margin:4px 0;">蓝牙</div>
                   <button onclick="quickPickModule('bt_avatar')" style="font-size:11px;padding:4px 8px;">选图</button>
                 </div>
@@ -1062,6 +1067,46 @@
     function assetUrl(scope, name) {
       return `/api/asset?scope=${encodeURIComponent(scope)}&name=${encodeURIComponent(name)}&t=${cacheBust}`;
     }
+
+    const MISSING_IMG_SVG = 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 120">
+        <rect x="48" y="20" width="64" height="48" rx="8" fill="none" stroke="#8b95a5" stroke-opacity="0.55" stroke-width="2.5" stroke-dasharray="5 4"/>
+        <circle cx="66" cy="36" r="5" fill="#8b95a5" fill-opacity="0.45"/>
+        <path d="M54 60 L72 44 L86 55 L96 47 L106 60" fill="none" stroke="#8b95a5" stroke-opacity="0.55" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <text x="80" y="92" text-anchor="middle" font-family="system-ui,-apple-system,sans-serif" font-size="13" fill="#8b95a5" fill-opacity="0.88">暂无图片</text>
+      </svg>`
+    );
+
+    const MISSING_IMG_COMPACT_SVG = 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+        <rect x="6" y="6" width="52" height="52" rx="10" fill="none" stroke="#8b95a5" stroke-opacity="0.45" stroke-width="2" stroke-dasharray="4 3"/>
+        <text x="32" y="37" text-anchor="middle" font-family="system-ui,-apple-system,sans-serif" font-size="13" fill="#8b95a5" fill-opacity="0.88">无图</text>
+      </svg>`
+    );
+
+    function setThumb(id, url) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.style.display = '';
+      el.classList.remove('is-missing-img');
+      delete el.dataset.missing;
+      el.src = url;
+    }
+
+    // Replace any missing asset <img> with a clean vector placeholder instead of browser broken-image icon
+    document.addEventListener('error', e => {
+      const el = e.target;
+      if (!el || el.tagName !== 'IMG') return;
+      if (el.dataset.hideOnError === '1') {
+        el.style.display = 'none';
+        return;
+      }
+      if (el.dataset.missing === '1') return;
+      el.dataset.missing = '1';
+      el.classList.add('is-missing-img');
+      const compact = el.dataset.compactEmpty === '1' || (el.clientWidth > 0 && el.clientWidth <= 72 && el.clientHeight > 0 && el.clientHeight <= 72);
+      el.src = compact ? MISSING_IMG_COMPACT_SVG : MISSING_IMG_SVG;
+    }, true);
 
     // Tab switching
     document.querySelectorAll('.tab').forEach(btn => {
@@ -1483,39 +1528,34 @@
         card.className = 'asset-card';
         card.innerHTML = `
           <div class="title"><span>${p.split('/')[1]}</span><button onclick="pickAsset('root','${p}','image/*')">替换</button></div>
-          <img class="asset-thumb" src="${assetUrl('root', p)}" onerror="this.removeAttribute('src')" />
+          <img class="asset-thumb" src="${assetUrl('root', p)}" />
         `;
         pGrid.appendChild(card);
       });
 
       // Wallpapers
-      document.getElementById('thumbWallpaper').src = assetUrl('root', 'wallpaper/default_wallpaper.jpg');
-      document.getElementById('thumbLockscreen').src = assetUrl('root', 'wallpaper/default_lock_wallpaper.jpg');
-      document.getElementById('thumbVivoLight').src = assetUrl('vivo', 'vigour_window_settting_background_light.png');
-      document.getElementById('thumbVivoDark').src = assetUrl('vivo', 'vigour_window_settting_background_dark.png');
+      setThumb('thumbWallpaper', assetUrl('root', 'wallpaper/default_wallpaper.jpg'));
+      setThumb('thumbLockscreen', assetUrl('root', 'wallpaper/default_lock_wallpaper.jpg'));
+      setThumb('thumbVivoLight', assetUrl('vivo', 'vigour_window_settting_background_light.png'));
+      setThumb('thumbVivoDark', assetUrl('vivo', 'vigour_window_settting_background_dark.png'));
 
       // Quick customization card previews
-      document.getElementById('thumbQuickDialog').src = assetUrl('vivo', 'vigour_dialog_full_light.9.png');
-      const swOn = document.getElementById('thumbSwitchOn');
-      const swOff = document.getElementById('thumbSwitchOff');
-      if (swOn) swOn.src = assetUrl('vivo', 'vigour_bool_btn_bg_on_light.png');
-      if (swOff) swOff.src = assetUrl('vivo', 'vigour_bool_btn_bg_off_light.png');
-      const pinK = document.getElementById('thumbPinKey');
-      const pinD = document.getElementById('thumbPinDot');
-      const lockQ = document.getElementById('thumbQuickLockBg');
-      if (pinK) pinK.src = assetUrl('com.android.systemui', 'vivo_keyguard_num_view_shape_bg.png');
-      if (pinD) pinD.src = assetUrl('com.android.systemui', 'vivo_pin_scr.png');
-      if (lockQ) lockQ.src = assetUrl('com.vivo.systemuiplugin', 'vivo_keyguard_quick_tool_default_bg_view.png');
-      document.getElementById('thumbQuickMmsLeft').src = assetUrl('com.android.mms', 'sms_left_bg.9.png');
-      document.getElementById('thumbQuickMmsRight').src = assetUrl('com.android.mms', 'sms_right_bg.9.png');
-      document.getElementById('thumbQuickWifi').src = assetUrl('com.vivo.systemuiplugin', 'vivo_super_qs_wifi_on.png');
-      document.getElementById('thumbQuickData').src = assetUrl('com.vivo.systemuiplugin', 'vivo_super_qs_data_switch_on.png');
-      document.getElementById('thumbQuickBt').src = assetUrl('com.vivo.systemuiplugin', 'vivo_super_qs_bluetooth_on.png');
-      document.getElementById('thumbQuickClock').src = assetUrl('com.android.BBKClock', 'clock_plate_bg_circle.png');
-      document.getElementById('thumbQuickVolume').src = assetUrl('com.vivo.systemuiplugin', 'vivo_footer_volume_bg.png');
-      document.getElementById('thumbQuickDialer').src = assetUrl('com.android.contacts', 'dialpad_bg.png');
-      document.getElementById('thumbQuickCalc').src = assetUrl('com.android.bbkcalculator', 'calculator_bg.png');
-      document.getElementById('thumbQuickWeather').src = assetUrl('com.vivo.weather', 'weather_bg.png');
+      setThumb('thumbQuickDialog', assetUrl('vivo', 'vigour_dialog_full_light.9.png'));
+      setThumb('thumbSwitchOn', assetUrl('vivo', 'vigour_bool_btn_bg_on_light.png'));
+      setThumb('thumbSwitchOff', assetUrl('vivo', 'vigour_bool_btn_bg_off_light.png'));
+      setThumb('thumbPinKey', assetUrl('com.android.systemui', 'vivo_keyguard_num_view_shape_bg.png'));
+      setThumb('thumbPinDot', assetUrl('com.android.systemui', 'vivo_pin_scr.png'));
+      setThumb('thumbQuickLockBg', assetUrl('com.vivo.systemuiplugin', 'vivo_keyguard_quick_tool_default_bg_view.png'));
+      setThumb('thumbQuickMmsLeft', assetUrl('com.android.mms', 'sms_left_bg.9.png'));
+      setThumb('thumbQuickMmsRight', assetUrl('com.android.mms', 'sms_right_bg.9.png'));
+      setThumb('thumbQuickWifi', assetUrl('com.vivo.systemuiplugin', 'vivo_super_qs_wifi_on.png'));
+      setThumb('thumbQuickData', assetUrl('com.vivo.systemuiplugin', 'vivo_super_qs_data_switch_on.png'));
+      setThumb('thumbQuickBt', assetUrl('com.vivo.systemuiplugin', 'vivo_super_qs_bluetooth_on.png'));
+      setThumb('thumbQuickClock', assetUrl('com.android.BBKClock', 'clock_plate_bg_circle.png'));
+      setThumb('thumbQuickVolume', assetUrl('com.vivo.systemuiplugin', 'vivo_footer_volume_bg.png'));
+      setThumb('thumbQuickDialer', assetUrl('com.android.contacts', 'dialpad_bg.png'));
+      setThumb('thumbQuickCalc', assetUrl('com.android.bbkcalculator', 'calculator_bg.png'));
+      setThumb('thumbQuickWeather', assetUrl('com.vivo.weather', 'weather_bg.png'));
 
       renderExtras();
 
@@ -1540,7 +1580,7 @@
       if (payGrid) {
         payGrid.innerHTML = payCardSlots.map(([fn, lbl]) => `
           <div onclick="quickPickModule('supercard_pay', '${fn}')" style="cursor:pointer;border:1px solid var(--border);border-radius:8px;padding:6px;text-align:center;background:var(--card);">
-            <img src="${assetUrl('com.vivo.card', fn)}" style="width:100%;height:78px;object-fit:cover;border-radius:6px;" onerror="this.style.opacity=0.2" />
+            <img src="${assetUrl('com.vivo.card', fn)}" style="width:100%;height:78px;object-fit:cover;border-radius:6px;" />
             <div style="font-size:11px;margin-top:4px;">${lbl}</div>
           </div>
         `).join('');
@@ -1560,7 +1600,7 @@
       if (camGrid) {
         camGrid.innerHTML = camCardSlots.map(([fn, lbl]) => `
           <div onclick="quickPickModule('supercard_camera', '${fn}')" style="cursor:pointer;border:1px solid var(--border);border-radius:8px;padding:6px;text-align:center;background:var(--card);">
-            <img src="${assetUrl('com.vivo.card', fn)}" style="width:100%;height:78px;object-fit:cover;border-radius:6px;" onerror="this.style.opacity=0.2" />
+            <img src="${assetUrl('com.vivo.card', fn)}" style="width:100%;height:78px;object-fit:cover;border-radius:6px;" />
             <div style="font-size:11px;margin-top:4px;">${lbl}</div>
           </div>
         `).join('');
@@ -1579,7 +1619,7 @@
       ];
       document.getElementById('quickWalletGrid').innerHTML = walletSlots.map(([fn, lbl]) => `
         <div onclick="quickPickModule('wallet_card', '${fn}')" style="cursor:pointer;border:1px solid var(--border);border-radius:8px;padding:6px;text-align:center;background:var(--card);">
-          <img src="${assetUrl('com.vivo.wallet', fn)}" style="width:100%;height:56px;object-fit:cover;border-radius:6px;" onerror="this.style.opacity=0.2" />
+          <img src="${assetUrl('com.vivo.wallet', fn)}" data-compact-empty="1" style="width:100%;height:56px;object-fit:cover;border-radius:6px;" />
           <div style="font-size:11px;margin-top:4px;">${lbl}</div>
         </div>
       `).join('');
@@ -1864,7 +1904,7 @@
               </div>
             </div>
             <div style="background:rgba(255,255,255,0.08); border-radius:14px; padding:8px 12px; display:flex; align-items:center; gap:10px;">
-              <img src="${assetUrl('com.android.systemui', 'vivo_qs_focus_mode_personal_on.png')}" style="width:28px;height:28px;object-fit:contain;" onerror="this.style.opacity=0.3" />
+              <img src="${assetUrl('com.android.systemui', 'vivo_qs_focus_mode_personal_on.png')}" data-hide-on-error="1" style="width:28px;height:28px;object-fit:contain;" />
               <span style="font-size:12px;">请勿打扰 / 专注模式</span>
             </div>
             <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-top:4px;">
@@ -1897,7 +1937,7 @@
             <div class="settings-group">
               ${rows.map(([icon, label]) => `
                 <div class="settings-row">
-                  <img src="${assetUrl('com.android.settings', icon)}" onerror="this.style.opacity=0.2" />
+                  <img src="${assetUrl('com.android.settings', icon)}" data-compact-empty="1" />
                   <span>${label}</span>
                 </div>
               `).join('')}
