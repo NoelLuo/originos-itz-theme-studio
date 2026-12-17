@@ -12,6 +12,7 @@
   - `supercard_obf_map.json`：OriginOS 7 `SuperCard.apk` 的 AAPT2 混淆名与原始尺寸映射表（49 组 / 141 枚资源）。
   - `static/index.html`：可视化工作台与真机模拟预览前端。
   - `start.bat`：Windows 启动入口。
+  - `docs/theme-production-workflow.md`：OriginOS 7 完整主题制作与实机验收流程指南。
   - `.agents/skills/`：按模块拆分的主题制作与打包技能。
 - **本地私有资产（`.gitignore` 排除，严禁提交到 Git）**：
   - 各类 `.itz` 主题包与历史导出包、`.apk`、`.zip`、预览图（`*_preview.png`）、本地美术素材目录、个人批处理构建脚本（如 `build_atsuko_*.py` 等）以及本地维护交接笔记。
@@ -56,6 +57,7 @@ python .agents/skills/originos-itz-theme/scripts/verify_itz.py path/to/replaceme
 
 | 任务范围 | 技能路径 |
 | --- | --- |
+| OriginOS 7 完整主题制作与验收流程指南 | `docs/theme-production-workflow.md` |
 | `.itz` 整包组装、SuperCard、替换包与跨模块排查 | `.agents/skills/originos-itz-theme/SKILL.md` |
 | 资源尺寸规范 & OriginOS 7 架构记录 | `.agents/skills/originos-itz-theme/references/asset-specs.md`<br>`.agents/skills/originos-itz-theme/references/originos7-architecture.md` |
 | 桌面应用图标设计、包名映射与批量预览 | `.agents/skills/originos-launcher-icons/SKILL.md` |

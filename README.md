@@ -71,7 +71,7 @@ Windows 用户也可直接双击 `start.bat`。启动后会自动在浏览器打
 
 本地历史导出包可放在 `历史主题包/`。当前使用的打包输入按脚本配置放置。
 
-主题工程技能附有[资源尺寸规范](.agents/skills/originos-itz-theme/references/asset-specs.md)、[OriginOS 7 机制记录](.agents/skills/originos-itz-theme/references/originos7-architecture.md)和[包校验脚本](.agents/skills/originos-itz-theme/scripts/verify_itz.py)。
+主题工程技能附有[资源尺寸规范](.agents/skills/originos-itz-theme/references/asset-specs.md)、[OriginOS 7 机制记录](.agents/skills/originos-itz-theme/references/originos7-architecture.md)和[包校验脚本](.agents/skills/originos-itz-theme/scripts/verify_itz.py)，完整的全流程总结见[OriginOS 7 完整主题制作流程指南](docs/theme-production-workflow.md)。
 
 ```bash
 python .agents/skills/originos-itz-theme/scripts/verify_itz.py path/to/theme.itz
@@ -86,6 +86,9 @@ python .agents/skills/originos-itz-theme/scripts/verify_itz.py path/to/replaceme
 .
 ├── .agents/
 │   └── skills/                  # 主题工程及组件专项技能
+├── docs/
+│   └── theme-production-workflow.md # OriginOS 7 完整主题制作与验收流程指南
+├── AGENTS.md                    # 仓库协作规范与 OriginOS 7 硬性红线
 ├── server.py                    # 本地 Web GUI 服务端（零第三方 Web 框架依赖）
 ├── itz_engine.py                # .itz 解析、打包、OriginOS 7 资源生成与替换包合并核心
 ├── apk_icon_extractor.py        # ADB 批量提取手机原版应用图标（无需完整拉取 APK）
