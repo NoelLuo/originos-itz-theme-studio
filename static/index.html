@@ -615,9 +615,9 @@
           <div class="adb-box">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:14px; flex-wrap:wrap;">
               <div style="display:flex; align-items:center; gap:14px;">
-                <div style="position:relative; width:72px; height:72px; border-radius:16px; overflow:hidden; border:1px solid var(--border); background:repeating-conic-gradient(var(--checker-a) 0% 25%, var(--checker-b) 0% 50%) 50% / 12px 12px; flex-shrink:0;" title="底衬 + 原图 + 前景边框 叠图预览">
+                <div style="position:relative; width:72px; height:72px; border-radius:16px; overflow:hidden; border:1px solid var(--border); background:repeating-conic-gradient(var(--checker-a) 0% 25%, var(--checker-b) 0% 50%) 50% / 12px 12px; flex-shrink:0;" title="底衬 + icon_mask 裁切原图 + 前景覆盖 叠图预览">
                   <img id="launcherPreviewBg" style="position:absolute; inset:0; width:100%; height:100%; object-fit:contain;" onerror="this.style.display='none'" />
-                  <div style="position:absolute; inset:14px; border-radius:10px; background:linear-gradient(135deg,#3b82f6,#6366f1); display:flex; align-items:center; justify-content:center; color:#fff; font-weight:700; font-size:16px;">App</div>
+                  <div id="launcherPreviewApp" style="position:absolute; inset:0; background:linear-gradient(135deg,#3b82f6,#6366f1); display:flex; align-items:center; justify-content:center; color:#fff; font-weight:700; font-size:15px;">App</div>
                   <img id="launcherPreviewCover" style="position:absolute; inset:0; width:100%; height:100%; object-fit:contain;" onerror="this.style.display='none'" />
                 </div>
                 <div>
@@ -639,11 +639,18 @@
                 主题色 <input type="color" id="kitColor" value="#98D7E1" />
               </label>
               <label style="display:flex; align-items:center; gap:6px;">
-                角标装饰
+                遮罩形状
+                <select id="kitMaskShape">
+                  <option value="circle" selected>内缩圆形（实机推荐 112×112）</option>
+                  <option value="rounded">内缩圆角矩形（112×112）</option>
+                </select>
+              </label>
+              <label style="display:flex; align-items:center; gap:6px;">
+                前景角标
                 <select id="kitOrnament">
-                  <option value="feather" selected>羽毛角标</option>
+                  <option value="none" selected>纯净透明（推荐，边框画在底衬）</option>
+                  <option value="feather">羽毛角标</option>
                   <option value="sparkle">星芒角标</option>
-                  <option value="none">纯简约双线框</option>
                 </select>
               </label>
               <button class="primary" onclick="generateLauncherKit()">✨ 一键生成全套统一样式</button>
@@ -1631,10 +1638,26 @@
       }
       const bgEl = document.getElementById('launcherPreviewBg');
       const covEl = document.getElementById('launcherPreviewCover');
+      const appEl = document.getElementById('launcherPreviewApp');
+      const la = (summary && summary.launcher_assets) || {};
       bgEl.style.display = '';
       covEl.style.display = '';
-      bgEl.src = assetUrl('root', 'launcher/icon_bg_default.png');
+      bgEl.src = assetUrl('root', la.has_bg_two ? 'launcher/icon_bg_two.png' : 'launcher/icon_bg_default.png');
       covEl.src = assetUrl('root', 'launcher/icon_cover.png');
+      if (appEl) {
+        if (la.has_mask) {
+          const mUrl = `url("${assetUrl('root', 'launcher/icon_mask.png')}")`;
+          appEl.style.webkitMaskImage = mUrl;
+          appEl.style.maskImage = mUrl;
+          appEl.style.webkitMaskSize = '100% 100%';
+          appEl.style.maskSize = '100% 100%';
+          appEl.style.webkitMaskRepeat = 'no-repeat';
+          appEl.style.maskRepeat = 'no-repeat';
+        } else {
+          appEl.style.webkitMaskImage = '';
+          appEl.style.maskImage = '';
+        }
+      }
 
       const grid = document.getElementById('launcherIconGrid');
       grid.innerHTML = '';
@@ -1677,10 +1700,11 @@
     async function generateLauncherKit() {
       const color = document.getElementById('kitColor').value;
       const ornament = document.getElementById('kitOrnament').value;
+      const mask_shape = document.getElementById('kitMaskShape')?.value || 'circle';
       const res = await fetch('/api/launcher-generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ color, ornament }),
+        body: JSON.stringify({ color, ornament, mask_shape }),
       });
       if (res.ok) {
         const d = await res.json();
@@ -1788,9 +1812,11 @@
         ];
         const customIcons = new Set(summary.icons || []);
         const la = summary.launcher_assets || {};
-        const hasLauncherFrame = Boolean(la.has_bg || la.has_cover);
-        const lc = summary.launcher_config || {};
-        const innerPct = Math.max(45, Math.min(82, Math.round(((lc.width || 52) / 72) * 100)));
+        const hasLauncherFrame = Boolean(la.has_bg_two || la.has_bg || la.has_cover);
+        const bgAsset = la.has_bg_two ? 'launcher/icon_bg_two.png' : 'launcher/icon_bg_default.png';
+        const maskCss = la.has_mask
+          ? `-webkit-mask-image:url('${assetUrl('root', 'launcher/icon_mask.png')}');mask-image:url('${assetUrl('root', 'launcher/icon_mask.png')}');-webkit-mask-size:100% 100%;mask-size:100% 100%;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;`
+          : '';
 
         screen.innerHTML = `<div class="desktop-grid">${sampleApps.map(([pkg, label]) => {
           let iconHtml;
@@ -1798,10 +1824,10 @@
             // Dedicated icon exists: render ONLY the transparent PNG icon without unthemed bg/cover or forced blue fill
             iconHtml = `<img src="${assetUrl('icons', pkg)}" style="width:100%;height:100%;object-fit:contain;" />`;
           } else if (hasLauncherFrame) {
-            // Unthemed app: render ONLY the unified launcher/ style (bg + scaled sample glyph + cover)
+            // Unthemed app: render ONLY the unified launcher/ style using real icon_mask DST_IN clipping over icon_bg_*
             iconHtml = `
-              ${la.has_bg ? `<img src="${assetUrl('root', 'launcher/icon_bg_default.png')}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;" />` : ''}
-              <div style="position:relative;z-index:1;width:${innerPct}%;height:${innerPct}%;border-radius:8px;background:rgba(148,163,184,0.42);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:12px;text-shadow:0 1px 2px rgba(0,0,0,0.4);">${label.slice(0,1)}</div>
+              ${(la.has_bg_two || la.has_bg) ? `<img src="${assetUrl('root', bgAsset)}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;" />` : ''}
+              <div style="position:relative;z-index:1;width:100%;height:100%;background:rgba(100,116,139,0.55);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:12px;text-shadow:0 1px 2px rgba(0,0,0,0.4);${maskCss}">${label.slice(0,1)}</div>
               ${la.has_cover ? `<img src="${assetUrl('root', 'launcher/icon_cover.png')}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;z-index:2;" />` : ''}
             `;
           } else {

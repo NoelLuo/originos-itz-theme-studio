@@ -110,3 +110,16 @@ To eliminate manual file-manager steps on the phone, `itz_engine.build_replaceme
   - `CJo.webp` (`1248×824`, main OS banner card)
   - `To8.webp` (`1440×995`, backdrop glow layer behind the card)
   - Write both `.webp` and `.png` variants into `com.android.settings` (alongside readable `rom14..17` fallback names) for reliable matching across builds.
+
+---
+
+## 11. Unthemed Desktop Icon Uniform Style (`launcher/`)
+
+Hardware comparison between working OriginOS 6/7 themes and broken full-bleed masks revealed why unthemed app icons fail to show a custom frame if generated naively:
+
+- **`launcher/icon_mask.png` (`168×168`)**:
+  - Must use **pure black opaque fill `(0, 0, 0, 255)`** on a transparent canvas (`(255, 255, 255, 0)`), matching official/mature OriginOS themes (white `(255,255,255,255)` masks can be ignored on luminance-sensitive paths).
+  - Must be **inset significantly smaller than `icon_bg_*.png`**: working themes use a `112×112` cutout (`bbox = (28, 28, 140, 140)`) inside the `168×168` canvas, while `icon_bg_*` occupies `150×150` (`bbox = (9, 9, 159, 159)`). If `icon_mask.png` is drawn full-size (`~158×158`), opaque third-party app icons cover 100% of `icon_bg_*` and completely hide the frame.
+- **`launcher/icon_bg_two..seven.png` & `icon_pattern.png` vs `icon_cover.png`**:
+  - Working OriginOS themes leave `icon_cover.png` (`240×240`) transparent and draw the visible themed card fill, outer border, and inner ring directly on `icon_bg_two..seven.png` / `icon_pattern.png` (with a lighter framed plate on `icon_bg_default.png` / `icon_bg_one.png`). Do not rely solely on `icon_cover.png` for the frame border.
+- **Configuration XML**: Keep `launcher/iconsize.xml` (`width=52`, `height=52`) and `launcher/app_group_info.xml` present alongside the PNGs.

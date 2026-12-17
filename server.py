@@ -1003,11 +1003,25 @@ class StudioHandler(BaseHTTPRequestHandler):
             if path == "/api/launcher-generate":
                 body = self._read_json()
                 hex_color = str(body.get("color", "#98D7E1"))
-                ornament = str(body.get("ornament", "feather"))
-                kit = generate_launcher_kit(hex_color=hex_color, ornament=ornament)
-                for k, v in kit.items():
-                    PROJECT.entries[k] = v
-                self._send_json({"ok": True, "count": len(kit), "summary": PROJECT.get_summary()})
+                ornament = str(body.get("ornament", "none"))
+                mask_shape = str(body.get("mask_shape", "circle"))
+                kit = generate_launcher_kit(hex_color=hex_color, ornament=ornament, mask_shape=mask_shape)
+                with PROJECT_LOCK:
+                    for k, v in kit.items():
+                        PROJECT.entries[k] = v
+                    if "launcher/iconsize.xml" not in PROJECT.entries:
+                        PROJECT.set_launcher_config({"width": 52, "height": 52})
+                    if "launcher/app_group_info.xml" not in PROJECT.entries:
+                        PROJECT.entries["launcher/app_group_info.xml"] = (
+                            "<AppGroupIcon>\n"
+                            '  <dimen name="app_group_display_size">136px</dimen>\n'
+                            '  <dimen name="icon_display_size">128px</dimen>\n'
+                            '  <dimen name="app_group_icon_display_size">50px</dimen>\n'
+                            '  <dimen name="app_group_icon_back_plane_size">78px</dimen>\n'
+                            "</AppGroupIcon>\n"
+                        ).encode("utf-8")
+                    summary = PROJECT.get_summary()
+                self._send_json({"ok": True, "count": len(kit), "summary": summary})
                 return
 
             if path == "/api/settings-strings":

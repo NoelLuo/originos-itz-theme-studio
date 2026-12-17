@@ -490,108 +490,184 @@ def _draw_feather_badge(draw: ImageDraw.ImageDraw, cx: float, cy: float, size: f
 
 def generate_launcher_kit(
     hex_color: str = "#98D7E1",
-    ornament: str = "feather",
-    corner_ratio: float = 0.24,
+    ornament: str = "none",
+    corner_ratio: float = 0.28,
+    mask_shape: str = "circle",
 ) -> dict[str, bytes]:
-    """Generate a cohesive launcher/ uniform icon kit (mask, bg, cover, folder)."""
+    """Generate a cohesive launcher/ uniform icon kit matching verified OriginOS 6/7 specs.
+
+    Key hardware-verified invariants (matching working OriginOS themes):
+    - icon_bg_* / icon_pattern (168x168): outer frame bbox ~ (9, 9, 159, 159) with visible
+      themed fill, outer border, and inner ring matching the mask cutout.
+    - icon_mask.png (168x168): pure black (0, 0, 0, 255) opaque cutout inset to 112x112
+      bbox (28, 28, 140, 140) on transparent canvas so the surrounding 19px themed frame
+      on icon_bg_* is guaranteed to show around unthemed app icons.
+    - icon_cover.png (240x240): transparent by default (do not rely on cover for the main
+      frame); optional subtle corner ornament when requested.
+    """
     r, g, b = _hex_to_rgb(hex_color)
     scale = 4
+    ms = 168 * scale  # 672
+    bg_pad = 9 * scale  # 36 -> inner box 150x150 (9..159)
+    mask_pad = 28 * scale  # 112 -> inner box 112x112 (28..140)
+    bg_rad = int((ms - 2 * bg_pad) * corner_ratio)
+    mask_rad = int((ms - 2 * mask_pad) * 0.26)
 
-    # 1. icon_mask.png (168x168)
-    ms = 168 * scale
-    mask_im = Image.new("RGBA", (ms, ms), (0, 0, 0, 0))
+    # 1. icon_mask.png (168x168) - pure black (0,0,0,255) inset 112x112 cutout
+    mask_im = Image.new("RGBA", (ms, ms), (255, 255, 255, 0))
     mdraw = ImageDraw.Draw(mask_im)
-    pad = int(ms * 0.045)
-    rad = int((ms - 2 * pad) * corner_ratio)
-    mdraw.rounded_rectangle([pad, pad, ms - pad, ms - pad], radius=rad, fill=(255, 255, 255, 255))
+    if mask_shape == "rounded":
+        mdraw.rounded_rectangle(
+            [mask_pad, mask_pad, ms - mask_pad, ms - mask_pad],
+            radius=mask_rad,
+            fill=(0, 0, 0, 255),
+        )
+    else:
+        mdraw.ellipse(
+            [mask_pad, mask_pad, ms - mask_pad, ms - mask_pad],
+            fill=(0, 0, 0, 255),
+        )
     buf = io.BytesIO()
     mask_im.resize((168, 168), Image.Resampling.LANCZOS).save(buf, format="PNG")
     mask_bytes = buf.getvalue()
 
-    # 2. icon_bg_default.png (168x168) - soft tinted gradient rounded card
-    bg_im = Image.new("RGBA", (ms, ms), (0, 0, 0, 0))
+    # Palette derived from theme accent
+    fill_top = (
+        min(255, int(r + (255 - r) * 0.78)),
+        min(255, int(g + (255 - g) * 0.78)),
+        min(255, int(b + (255 - b) * 0.78)),
+        255,
+    )
+    fill_bot = (
+        min(255, int(r + (255 - r) * 0.48)),
+        min(255, int(g + (255 - g) * 0.48)),
+        min(255, int(b + (255 - b) * 0.48)),
+        255,
+    )
+    border_col = (
+        max(0, int(r * 0.82)),
+        max(0, int(g * 0.82)),
+        max(0, int(b * 0.82)),
+        255,
+    )
+    inner_ring_col = (
+        max(0, int(r * 0.72)),
+        max(0, int(g * 0.72)),
+        max(0, int(b * 0.72)),
+        175,
+    )
+
+    # 2a. icon_bg_two..seven & icon_pattern (168x168) - opaque themed frame + inner ring
+    solid_bg = Image.new("RGBA", (ms, ms), (255, 255, 255, 0))
     grad = Image.new("RGBA", (ms, ms), (0, 0, 0, 0))
     gdraw = ImageDraw.Draw(grad)
-    top_c = (min(255, int(r + (255 - r) * 0.82)), min(255, int(g + (255 - g) * 0.82)), min(255, int(b + (255 - b) * 0.82)), 240)
-    bot_c = (min(255, int(r + (255 - r) * 0.52)), min(255, int(g + (255 - g) * 0.52)), min(255, int(b + (255 - b) * 0.52)), 245)
     for y in range(ms):
         t = y / (ms - 1)
-        cr = int(top_c[0] + (bot_c[0] - top_c[0]) * t)
-        cg = int(top_c[1] + (bot_c[1] - top_c[1]) * t)
-        cb = int(top_c[2] + (bot_c[2] - top_c[2]) * t)
-        ca = int(top_c[3] + (bot_c[3] - top_c[3]) * t)
-        gdraw.line([(0, y), (ms, y)], fill=(cr, cg, cb, ca))
-    bg_mask = Image.new("L", (ms, ms), 0)
-    ImageDraw.Draw(bg_mask).rounded_rectangle([pad, pad, ms - pad, ms - pad], radius=rad, fill=255)
-    bg_im.paste(grad, (0, 0), bg_mask)
+        cr = int(fill_top[0] + (fill_bot[0] - fill_top[0]) * t)
+        cg = int(fill_top[1] + (fill_bot[1] - fill_top[1]) * t)
+        cb = int(fill_top[2] + (fill_bot[2] - fill_top[2]) * t)
+        gdraw.line([(0, y), (ms, y)], fill=(cr, cg, cb, 255))
+    bg_alpha_mask = Image.new("L", (ms, ms), 0)
+    ImageDraw.Draw(bg_alpha_mask).rounded_rectangle(
+        [bg_pad, bg_pad, ms - bg_pad, ms - bg_pad],
+        radius=bg_rad,
+        fill=255,
+    )
+    solid_bg.paste(grad, (0, 0), bg_alpha_mask)
+    sdraw = ImageDraw.Draw(solid_bg)
+    # Outer theme border + subtle inner white rim
+    sdraw.rounded_rectangle(
+        [bg_pad, bg_pad, ms - bg_pad, ms - bg_pad],
+        radius=bg_rad,
+        outline=border_col,
+        width=max(4, int(3.5 * scale)),
+    )
+    # Inner ring right outside the 112x112 mask cutout so the frame reads crisply
+    ring_pad = mask_pad - int(2.5 * scale)
+    if mask_shape == "rounded":
+        sdraw.rounded_rectangle(
+            [ring_pad, ring_pad, ms - ring_pad, ms - ring_pad],
+            radius=mask_rad + int(2 * scale),
+            outline=inner_ring_col,
+            width=max(2, int(1.6 * scale)),
+        )
+    else:
+        sdraw.ellipse(
+            [ring_pad, ring_pad, ms - ring_pad, ms - ring_pad],
+            outline=inner_ring_col,
+            width=max(2, int(1.6 * scale)),
+        )
     buf = io.BytesIO()
-    bg_im.resize((168, 168), Image.Resampling.LANCZOS).save(buf, format="PNG")
-    bg_bytes = buf.getvalue()
+    solid_bg.resize((168, 168), Image.Resampling.LANCZOS).save(buf, format="PNG")
+    solid_bg_bytes = buf.getvalue()
 
-    # Dark folder background
+    # 2b. icon_bg_default / icon_bg_one / folder_icon / icon_folder_light (168x168)
+    # Frosted light plate with clear theme-colored outer stroke (matches OriginOS default slot)
+    frost_bg = Image.new("RGBA", (ms, ms), (255, 255, 255, 0))
+    fdraw = ImageDraw.Draw(frost_bg)
+    fdraw.rounded_rectangle(
+        [bg_pad, bg_pad, ms - bg_pad, ms - bg_pad],
+        radius=bg_rad,
+        fill=(fill_top[0], fill_top[1], fill_top[2], 145),
+        outline=border_col,
+        width=max(4, int(3.5 * scale)),
+    )
+    buf = io.BytesIO()
+    frost_bg.resize((168, 168), Image.Resampling.LANCZOS).save(buf, format="PNG")
+    frost_bg_bytes = buf.getvalue()
+
+    # 2c. Dark folder background
     fdark_im = Image.new("RGBA", (ms, ms), (0, 0, 0, 0))
     ImageDraw.Draw(fdark_im).rounded_rectangle(
-        [pad, pad, ms - pad, ms - pad],
-        radius=rad,
-        fill=(max(20, int(r * 0.2)), max(24, int(g * 0.22)), max(30, int(b * 0.25)), 220),
-        outline=(r, g, b, 190),
-        width=int(ms * 0.022),
+        [bg_pad, bg_pad, ms - bg_pad, ms - bg_pad],
+        radius=bg_rad,
+        fill=(max(20, int(r * 0.2)), max(24, int(g * 0.22)), max(30, int(b * 0.25)), 225),
+        outline=border_col,
+        width=max(4, int(3.5 * scale)),
     )
     buf = io.BytesIO()
     fdark_im.resize((168, 168), Image.Resampling.LANCZOS).save(buf, format="PNG")
     fdark_bytes = buf.getvalue()
 
-    # 3. icon_cover.png (240x240) - crisp theme frame + optional ornament
+    # 3. icon_cover.png (240x240) - clean transparent by default; optional subtle corner ornament
     cs = 240 * scale
     cov_im = Image.new("RGBA", (cs, cs), (0, 0, 0, 0))
     cdraw = ImageDraw.Draw(cov_im)
-    cpad = int(cs * 0.045)
-    crad = int((cs - 2 * cpad) * corner_ratio)
-    # Outer accent border + subtle inner white highlight
-    cdraw.rounded_rectangle(
-        [cpad, cpad, cs - cpad, cs - cpad],
-        radius=crad,
-        outline=(r, g, b, 245),
-        width=int(cs * 0.028),
-    )
-    ipad = cpad + int(cs * 0.022)
-    cdraw.rounded_rectangle(
-        [ipad, ipad, cs - ipad, cs - ipad],
-        radius=max(8, crad - int(cs * 0.02)),
-        outline=(255, 255, 255, 190),
-        width=int(cs * 0.012),
-    )
-
     if ornament == "feather":
-        _draw_feather_badge(cdraw, cs * 0.77, cs * 0.77, cs * 0.23, (r, g, b))
+        _draw_feather_badge(cdraw, cs * 0.77, cs * 0.77, cs * 0.21, (r, g, b))
     elif ornament == "sparkle":
-        sx, sy, sr = cs * 0.78, cs * 0.22, cs * 0.09
+        sx, sy, sr = cs * 0.78, cs * 0.22, cs * 0.085
         star = [
             (sx, sy - sr), (sx + sr * 0.28, sy - sr * 0.28),
             (sx + sr, sy), (sx + sr * 0.28, sy + sr * 0.28),
             (sx, sy + sr), (sx - sr * 0.28, sy + sr * 0.28),
             (sx - sr, sy), (sx - sr * 0.28, sy - sr * 0.28),
         ]
-        cdraw.polygon(star, fill=(r, g, b, 250), outline=(255, 255, 255, 230))
-
+        cdraw.polygon(star, fill=(r, g, b, 245), outline=(255, 255, 255, 230))
     buf = io.BytesIO()
     cov_im.resize((240, 240), Image.Resampling.LANCZOS).save(buf, format="PNG")
     cover_bytes = buf.getvalue()
 
+    # Transparent folder covers (matches verified OriginOS themes)
+    empty_cov_buf = io.BytesIO()
+    Image.new("RGBA", (240, 240), (0, 0, 0, 0)).save(empty_cov_buf, format="PNG")
+    empty_cover_bytes = empty_cov_buf.getvalue()
+
     kit: dict[str, bytes] = {
         "launcher/icon_mask.png": mask_bytes,
-        "launcher/icon_bg_default.png": bg_bytes,
-        "launcher/icon_pattern.png": bg_bytes,
+        "launcher/icon_bg_default.png": frost_bg_bytes,
+        "launcher/icon_bg_one.png": frost_bg_bytes,
+        "launcher/icon_pattern.png": solid_bg_bytes,
         "launcher/icon_cover.png": cover_bytes,
-        "launcher/folder_icon.png": bg_bytes,
-        "launcher/app_folder_icon.png": bg_bytes,
-        "launcher/icon_folder_light.png": bg_bytes,
+        "launcher/folder_icon.png": frost_bg_bytes,
+        "launcher/app_folder_icon.png": solid_bg_bytes,
+        "launcher/icon_folder_light.png": frost_bg_bytes,
         "launcher/icon_folder.png": fdark_bytes,
     }
-    for n in ("one", "two", "three", "four", "five", "six", "seven"):
-        kit[f"launcher/icon_bg_{n}.png"] = bg_bytes
+    for n in ("two", "three", "four", "five", "six", "seven"):
+        kit[f"launcher/icon_bg_{n}.png"] = solid_bg_bytes
     for i in range(1, 7):
-        kit[f"launcher/folder_icon_cover_0{i}.png"] = cover_bytes
+        kit[f"launcher/folder_icon_cover_0{i}.png"] = empty_cover_bytes
     return kit
 
 
@@ -1496,8 +1572,8 @@ class ThemeProject:
         for i in range(3):
             self.entries[f"preview/preview_lockscreen_{i}.jpg"] = prev_bytes
 
-        # Launcher uniform kit (#98D7E1 + feather)
-        for k, v in generate_launcher_kit(hex_color=base_color, ornament="feather").items():
+        # Launcher uniform kit (verified OriginOS 6/7 inset black mask + framed bg)
+        for k, v in generate_launcher_kit(hex_color=base_color, ornament="none", mask_shape="circle").items():
             self.entries[k] = v
 
         self.entries["launcher/iconsize.xml"] = (
@@ -2056,6 +2132,7 @@ class ThemeProject:
             "launcher_config": self.get_launcher_config(),
             "launcher_assets": {
                 "has_bg": "launcher/icon_bg_default.png" in self.entries,
+                "has_bg_two": "launcher/icon_bg_two.png" in self.entries,
                 "has_cover": "launcher/icon_cover.png" in self.entries,
                 "has_mask": "launcher/icon_mask.png" in self.entries,
             },

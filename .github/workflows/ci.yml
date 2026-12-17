@@ -69,6 +69,15 @@ jobs:
           proj.new_blank(title="CI Smoke Theme", author="CI")
           data = proj.export_bytes()
 
+          # Verify launcher uniform kit matches OriginOS 6/7 inset pure-black mask spec
+          mask_im = Image.open(io.BytesIO(proj.entries["launcher/icon_mask.png"])).convert("RGBA")
+          bg2_im = Image.open(io.BytesIO(proj.entries["launcher/icon_bg_two.png"])).convert("RGBA")
+          assert mask_im.size == (168, 168) and bg2_im.size == (168, 168)
+          assert mask_im.getpixel((84, 84)) == (0, 0, 0, 255), f"Mask center must be pure black opaque, got {mask_im.getpixel((84, 84))}"
+          mask_box = mask_im.split()[3].point(lambda p: 255 if p > 128 else 0).getbbox()
+          bg_box = bg2_im.split()[3].point(lambda p: 255 if p > 128 else 0).getbbox()
+          assert mask_box[0] - bg_box[0] >= 15 and bg_box[2] - mask_box[2] >= 15, f"Mask {mask_box} must be inset inside bg {bg_box}"
+
           with tempfile.TemporaryDirectory() as td:
               out_path = os.path.join(td, "ci_smoke.itz")
               with open(out_path, "wb") as f:
