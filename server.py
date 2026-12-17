@@ -288,6 +288,11 @@ class StudioHandler(BaseHTTPRequestHandler):
                     data = PROJECT.entries.get(name)
                 elif scope == "icons":
                     data = PROJECT.entries.get(f"icons/{name}")
+                elif scope == "systemui_both":
+                    data = (
+                        PROJECT.modules.get("com.vivo.systemuiplugin", {}).get(name)
+                        or PROJECT.modules.get("com.android.systemui", {}).get(name)
+                    )
                 elif scope in PROJECT.modules:
                     data = PROJECT.modules[scope].get(name)
 
@@ -597,9 +602,13 @@ class StudioHandler(BaseHTTPRequestHandler):
             if path == "/api/asset":
                 body = self._read_json()
                 scope = body.get("scope", "root")
-                name = body.get("name", "").strip()
+                name = str(body.get("name", "")).strip()
+                raw_names = body.get("names")
+                targets = [str(n).strip() for n in raw_names if str(n).strip()] if isinstance(raw_names, list) else []
+                if not targets and name:
+                    targets = [name]
                 b64 = body.get("data", "")
-                if not name or not b64:
+                if not targets or not b64:
                     self._send_json({"error": "Missing name or data"}, status=400)
                     return
                 if "," in b64:
@@ -611,19 +620,20 @@ class StudioHandler(BaseHTTPRequestHandler):
                     radius = float(body.get("radius", 0.22))
                     raw = process_icon_image(raw, size=size, radius_ratio=radius)
 
-                if scope == "root":
-                    PROJECT.entries[name] = raw
-                elif scope == "icons":
-                    if not name.lower().endswith(".png"):
-                        name += ".png"
-                    PROJECT.entries[f"icons/{name}"] = raw
-                elif scope == "systemui_both":
-                    PROJECT.modules.setdefault("com.android.systemui", {})[name] = raw
-                    PROJECT.modules.setdefault("com.vivo.systemuiplugin", {})[name] = raw
-                else:
-                    PROJECT.modules.setdefault(scope, {})[name] = raw
+                with PROJECT_LOCK:
+                    for t in targets:
+                        if scope == "root":
+                            PROJECT.entries[t] = raw
+                        elif scope == "icons":
+                            fname = t if t.lower().endswith(".png") else f"{t}.png"
+                            PROJECT.entries[f"icons/{fname}"] = raw
+                        elif scope == "systemui_both":
+                            PROJECT.modules.setdefault("com.android.systemui", {})[t] = raw
+                            PROJECT.modules.setdefault("com.vivo.systemuiplugin", {})[t] = raw
+                        else:
+                            PROJECT.modules.setdefault(scope, {})[t] = raw
 
-                self._send_json({"ok": True, "summary": PROJECT.get_summary()})
+                self._send_json({"ok": True, "count": len(targets), "summary": PROJECT.get_summary()})
                 return
 
             if path == "/api/launcher-config":

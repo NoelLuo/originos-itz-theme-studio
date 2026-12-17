@@ -659,6 +659,9 @@
                 </select>
               </label>
               <button class="primary" onclick="generateLauncherKit()">✨ 一键生成全套统一样式</button>
+              <label style="margin-left:auto; display:flex; align-items:center; gap:6px; cursor:pointer; color:var(--muted);">
+                <input type="checkbox" id="launcherShowAll" onchange="loadLauncherIcons()" /> 展开全部原始文件
+              </label>
             </div>
           </div>
           <div class="icon-grid" id="launcherIconGrid"></div>
@@ -675,8 +678,11 @@
           </div>
 
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; gap:8px; flex-wrap:wrap;">
-            <span style="font-size:13px; color:var(--muted);">点击任意图标即可替换为新 PNG（建议 84×84 透明背景）</span>
-            <div style="display:flex; gap:8px;">
+            <span style="font-size:13px; color:var(--muted);">点击任意图标即可替换为新 PNG（同组别名默认合并，上传一次同步写入整组）</span>
+            <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+              <label style="font-size:12px; color:var(--muted); display:flex; align-items:center; gap:5px; cursor:pointer;">
+                <input type="checkbox" id="settingsShowAll" onchange="loadSettingsIcons()" /> 展开全部原始文件
+              </label>
               <button onclick="downloadChecklist('settings')">⬇ 下载设置图标清单 (CSV)</button>
               <button class="primary" onclick="patchOrigin6Settings()">一键补齐 OS 6/7 设置图标</button>
             </div>
@@ -709,7 +715,10 @@
           </div>
 
           <div class="icon-toolbar">
-            <input type="text" id="systemuiSearch" placeholder="搜索开关名称或文件名，如 冥想 / 个人 / meditation ..." style="flex:1;" oninput="loadSystemUiIcons()" />
+            <input type="text" id="systemuiSearch" placeholder="搜索开关名称或文件名，如 睡眠 / 专注 / wifi ..." style="flex:1;" oninput="loadSystemUiIcons()" />
+            <label style="font-size:12px; color:var(--muted); display:flex; align-items:center; gap:5px; cursor:pointer; white-space:nowrap;">
+              <input type="checkbox" id="systemuiShowAll" onchange="loadSystemUiIcons()" /> 展开全部原始变体
+            </label>
             <button onclick="downloadChecklist('systemui')">⬇ 下载控制中心清单 (CSV)</button>
           </div>
           <div class="icon-grid" id="systemuiIconGrid"></div>
@@ -1118,8 +1127,67 @@
       });
     });
 
+    function _groupSystemUiItems(items) {
+      const modeNames = {
+        personal: '个人 / 请勿打扰',
+        sleep: '睡眠模式',
+        sport: '运动模式',
+        work: '工作模式',
+        zen: '专注 / 禅定模式',
+        meditation: '冥想模式',
+        read: '阅读模式',
+      };
+      const groups = new Map();
+      const addToGroup = (key, label, item) => {
+        if (!groups.has(key)) {
+          groups.set(key, { key, label, items: [] });
+        }
+        groups.get(key).items.push(item);
+      };
+
+      items.forEach(it => {
+        const n = it.name;
+        let m;
+        if ((m = n.match(/^vivo_qs_focus_mode_([a-z0-9]+)_(on|off)/))) {
+          const mode = modeNames[m[1]] || m[1];
+          const st = m[2] === 'on' ? '开启' : '关闭';
+          addToGroup(`focus_${m[1]}_${m[2]}`, `${mode} - ${st}`, it);
+        } else if (/^(ic_wifi_|vivo_super_qs_wifi_on|vivo_ic_qs_wifi_detail)/.test(n)) {
+          addToGroup('qs_wifi_on', 'Wi-Fi 图标（开启/信号格）', it);
+        } else if (/^vivo_super_qs_wifi_off/.test(n)) {
+          addToGroup('qs_wifi_off', 'Wi-Fi 图标（关闭）', it);
+        } else if (/^(ic_mobile_|vivo_super_qs_data_switch_on|vivo_super_qs_cellular_on|vivo_ic_qs_cellular_detail)/.test(n)) {
+          addToGroup('qs_mobile_on', '移动数据图标（开启/信号格）', it);
+        } else if (/^(vivo_super_qs_data_switch_off|vivo_super_qs_cellular_off)/.test(n)) {
+          addToGroup('qs_mobile_off', '移动数据图标（关闭）', it);
+        } else if (/^(ic_bluetooth_|vivo_super_qs_bluetooth_on|vivo_ic_qs_bluetooth_detail)/.test(n)) {
+          addToGroup('qs_bt_on', '蓝牙图标（开启/已连）', it);
+        } else if (/^vivo_super_qs_bluetooth_off/.test(n)) {
+          addToGroup('qs_bt_off', '蓝牙图标（关闭）', it);
+        } else if (/^vivo_volume_ic_audio_/.test(n)) {
+          const isDark = n.includes('_dark');
+          addToGroup(isDark ? 'vol_glyph_dark' : 'vol_glyph_light', isDark ? '音量面板字形（深色态）' : '音量面板字形（浅色态）', it);
+        } else {
+          addToGroup(`single_${n}`, it.label || n.replace(/\.png$/i, ''), it);
+        }
+      });
+
+      return Array.from(groups.values()).map(g => {
+        const customizedItems = g.items.filter(x => x.customized);
+        const primary = customizedItems[0] || g.items[0];
+        return {
+          name: primary.name,
+          names: g.items.map(x => x.name),
+          label: g.label,
+          customized: customizedItems.length > 0,
+          customCount: customizedItems.length,
+        };
+      });
+    }
+
     async function loadSystemUiIcons() {
       const q = (document.getElementById('systemuiSearch')?.value || '').trim();
+      const showAll = Boolean(document.getElementById('systemuiShowAll')?.checked);
       const res = await fetch(`/api/systemui-icons?q=${encodeURIComponent(q)}`);
       const data = await res.json();
       const grid = document.getElementById('systemuiIconGrid');
@@ -1128,19 +1196,30 @@
         grid.innerHTML = '<div style="grid-column:1/-1;color:var(--muted);font-size:12px;">未找到匹配的图标</div>';
         return;
       }
-      data.items.forEach(({ name, label, customized }) => {
+      const list = showAll
+        ? data.items.map(it => ({ ...it, names: [it.name], customCount: it.customized ? 1 : 0 }))
+        : _groupSystemUiItems(data.items);
+
+      list.forEach(({ name, names, label, customized, customCount }) => {
         const div = document.createElement('div');
         div.className = 'icon-item';
-        div.title = `${label ? label + ' - ' : ''}点击${customized ? '替换' : '绘制'} ${name}`;
-        div.onclick = () => pickAsset('systemui_both', name, 'image/*', false);
+        const isGroup = names.length > 1;
+        div.title = isGroup
+          ? `${label}（共 ${names.length} 项，点击上传将同步更新全部）：\n${names.join('\n')}`
+          : `${label ? label + ' - ' : ''}点击${customized ? '替换' : '绘制'} ${name}`;
+        div.onclick = () => pickAsset('systemui_both', isGroup ? names : name, 'image/*', false);
         const mediaHtml = customized
-          ? `<img src="${assetUrl('com.android.systemui', name)}" loading="lazy" />`
+          ? `<img src="${assetUrl('systemui_both', name)}" loading="lazy" />`
           : `<div class="icon-placeholder">◐</div>`;
+        const badgeText = isGroup
+          ? (customized ? `已绘 ${customCount}/${names.length}` : `组 ×${names.length}`)
+          : (customized ? '已绘' : '默认');
+        const subText = isGroup ? `同步 ×${names.length} · ${name}` : name;
         div.innerHTML = `
-          <span class="icon-state ${customized ? 'custom' : 'default'}">${customized ? '已绘' : '默认'}</span>
+          <span class="icon-state ${customized ? 'custom' : 'default'}">${badgeText}</span>
           ${mediaHtml}
           <div class="app-label">${label || name.replace(/\.png$/i, '')}</div>
-          <div class="pkg">${name}</div>
+          <div class="pkg">${subText}</div>
         `;
         grid.appendChild(div);
       });
@@ -1699,21 +1778,107 @@
         }
       }
 
+      const showAll = Boolean(document.getElementById('launcherShowAll')?.checked);
+      const itemMap = new Map(data.items.map(it => [it.name, it]));
       const grid = document.getElementById('launcherIconGrid');
       grid.innerHTML = '';
-      data.items.forEach(({ name, label, customized }) => {
+
+      let cards;
+      if (showAll) {
+        cards = data.items.map(it => ({
+          name: it.name,
+          names: [it.name],
+          label: it.label,
+          customized: it.customized,
+          customCount: it.customized ? 1 : 0,
+        }));
+      } else {
+        const groupedDefs = [
+          {
+            label: '统一形状遮罩 (168×168)',
+            names: ['launcher/icon_mask.png'],
+          },
+          {
+            label: '主题实心底衬 (168×168)',
+            names: [
+              'launcher/icon_bg_two.png',
+              'launcher/icon_bg_three.png',
+              'launcher/icon_bg_four.png',
+              'launcher/icon_bg_five.png',
+              'launcher/icon_bg_six.png',
+              'launcher/icon_bg_seven.png',
+              'launcher/icon_pattern.png',
+              'launcher/app_folder_icon.png',
+            ],
+          },
+          {
+            label: '轻透默认底衬 (168×168)',
+            names: [
+              'launcher/icon_bg_default.png',
+              'launcher/icon_bg_one.png',
+              'launcher/folder_icon.png',
+              'launcher/icon_folder_light.png',
+            ],
+          },
+          {
+            label: '深色文件夹底 (168×168)',
+            names: ['launcher/icon_folder.png'],
+          },
+          {
+            label: '统一前景覆盖/角标 (240×240)',
+            names: ['launcher/icon_cover.png'],
+          },
+          {
+            label: '文件夹前景边框 (240×240)',
+            names: [
+              'launcher/folder_icon_cover_01.png',
+              'launcher/folder_icon_cover_02.png',
+              'launcher/folder_icon_cover_03.png',
+              'launcher/folder_icon_cover_04.png',
+              'launcher/folder_icon_cover_05.png',
+              'launcher/folder_icon_cover_06.png',
+            ],
+          },
+        ];
+        const covered = new Set(groupedDefs.flatMap(g => g.names));
+        cards = groupedDefs.map(g => {
+          const present = g.names.filter(n => itemMap.get(n)?.customized);
+          return {
+            name: present[0] || g.names[0],
+            names: g.names,
+            label: g.label,
+            customized: present.length > 0,
+            customCount: present.length,
+          };
+        });
+        // Preserve any extra non-standard launcher PNGs present in loaded themes
+        data.items.forEach(it => {
+          if (!covered.has(it.name)) {
+            cards.push({ name: it.name, names: [it.name], label: it.label, customized: it.customized, customCount: it.customized ? 1 : 0 });
+          }
+        });
+      }
+
+      cards.forEach(({ name, names, label, customized, customCount }) => {
         const div = document.createElement('div');
         div.className = 'icon-item';
-        div.title = `${label} - 点击${customized ? '替换' : '上传'} ${name}`;
-        div.onclick = () => pickAsset('root', name, 'image/*', false);
+        const isGroup = names.length > 1;
+        div.title = isGroup
+          ? `${label}（同步写入 ${names.length} 个文件）：\n${names.map(x => x.replace('launcher/', '')).join('\n')}`
+          : `${label} - 点击${customized ? '替换' : '上传'} ${name}`;
+        div.onclick = () => pickAsset('root', isGroup ? names : name, 'image/*', false);
         const mediaHtml = customized
           ? `<img src="${assetUrl('root', name)}" loading="lazy" />`
           : `<div class="icon-placeholder">▢</div>`;
+        const badgeText = isGroup
+          ? (customized ? `已绘 ${customCount}/${names.length}` : `组 ×${names.length}`)
+          : (customized ? '已绘' : '默认');
+        const shortName = name.replace('launcher/', '');
         div.innerHTML = `
-          <span class="icon-state ${customized ? 'custom' : 'default'}">${customized ? '已绘' : '默认'}</span>
+          <span class="icon-state ${customized ? 'custom' : 'default'}">${badgeText}</span>
           ${mediaHtml}
           <div class="app-label">${label}</div>
-          <div class="pkg">${name.replace('launcher/', '')}</div>
+          <div class="pkg">${isGroup ? `同步 ×${names.length} · ${shortName}` : shortName}</div>
         `;
         grid.appendChild(div);
       });
@@ -1756,21 +1921,83 @@
     async function loadSettingsIcons() {
       const res = await fetch('/api/settings-icons');
       const data = await res.json();
+      const showAll = Boolean(document.getElementById('settingsShowAll')?.checked);
       const grid = document.getElementById('settingsIconGrid');
       grid.innerHTML = '';
-      data.items.forEach(({ name, label, customized }) => {
+
+      let list;
+      if (showAll) {
+        list = data.items.map(it => ({ ...it, names: [it.name], customCount: it.customized ? 1 : 0 }));
+      } else {
+        const aliasGroups = [
+          {
+            key: 'fan',
+            label: '散热风扇（首页与灯效层）',
+            names: ['ic_cooling_fan_image.png', 'set_fan_light_layer0.png', 'set_fan_light_layer1.png', 'set_fan_light_layer2.png', 'set_fan_layer1.png'],
+          },
+          {
+            key: 'sys_update',
+            label: '系统管理与升级',
+            names: ['ic_system_update.png', 'ic_system_update_1.png', 'ic_system_update_2.png', 'ic_system_management_settings.png'],
+          },
+          {
+            key: 'finger_face',
+            label: '指纹、面部与密码',
+            names: ['ic_settings_finger_face.png', 'ic_settings_finger.png'],
+          },
+          {
+            key: 'about_banner',
+            label: '关于手机 OriginOS 横幅',
+            names: [
+              'about_phone_origin_os_rom16_bg.png',
+              'about_phone_origin_os_rom16.png',
+              'about_phone_origin_os_rom16_land.png',
+              'about_phone_origin_os_rom17.png',
+              'about_phone_origin_os_rom17_land.png',
+              'about_phone_origin_os_rom15.png',
+              'about_phone_origin_os_rom15_land.png',
+              'about_phone_origin_os_rom14.png',
+              'about_phone_origin_os_rom14_land.png',
+            ],
+          },
+        ];
+        const byName = new Map(data.items.map(it => [it.name, it]));
+        const inGroup = new Set(aliasGroups.flatMap(g => g.names));
+        const groupedCards = aliasGroups.map(g => {
+          const present = g.names.filter(n => byName.get(n)?.customized);
+          return {
+            name: present[0] || g.names[0],
+            names: g.names,
+            label: g.label,
+            customized: present.length > 0,
+            customCount: present.length,
+          };
+        });
+        const singles = data.items
+          .filter(it => !inGroup.has(it.name))
+          .map(it => ({ ...it, names: [it.name], customCount: it.customized ? 1 : 0 }));
+        list = [...groupedCards, ...singles].sort((a, b) => Number(b.customized) - Number(a.customized));
+      }
+
+      list.forEach(({ name, names, label, customized, customCount }) => {
         const div = document.createElement('div');
         div.className = 'icon-item';
-        div.title = `${label ? label + ' - ' : ''}点击${customized ? '替换' : '绘制'} ${name}`;
-        div.onclick = () => pickAsset('com.android.settings', name, 'image/*', false);
+        const isGroup = names.length > 1;
+        div.title = isGroup
+          ? `${label}（同步写入 ${names.length} 项）：\n${names.join('\n')}`
+          : `${label ? label + ' - ' : ''}点击${customized ? '替换' : '绘制'} ${name}`;
+        div.onclick = () => pickAsset('com.android.settings', isGroup ? names : name, 'image/*', false);
         const mediaHtml = customized
           ? `<img src="${assetUrl('com.android.settings', name)}" loading="lazy" />`
           : `<div class="icon-placeholder">⚙</div>`;
+        const badgeText = isGroup
+          ? (customized ? `已绘 ${customCount}/${names.length}` : `组 ×${names.length}`)
+          : (customized ? '已绘' : '默认');
         div.innerHTML = `
-          <span class="icon-state ${customized ? 'custom' : 'default'}">${customized ? '已绘' : '默认'}</span>
+          <span class="icon-state ${customized ? 'custom' : 'default'}">${badgeText}</span>
           ${mediaHtml}
           <div class="app-label">${label || name.replace(/\.png$/i, '')}</div>
-          <div class="pkg">${name}</div>
+          <div class="pkg">${isGroup ? `同步 ×${names.length} · ${name}` : name}</div>
         `;
         grid.appendChild(div);
       });
@@ -1968,7 +2195,9 @@
       }
     }
 
-    function pickAsset(scope, name, accept, allowProcess = false) {
+    function pickAsset(scope, nameOrNames, accept, allowProcess = false) {
+      const names = Array.isArray(nameOrNames) ? nameOrNames : [nameOrNames];
+      const primaryName = names[0] || '';
       const input = document.createElement('input');
       input.type = 'file';
       input.accept = accept || 'image/*';
@@ -1983,7 +2212,8 @@
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               scope,
-              name,
+              name: primaryName,
+              names,
               data: reader.result,
               process_icon: processIcon,
               size: 192,
@@ -1991,7 +2221,7 @@
             }),
           });
           if (res.ok) {
-            toast(`已更新 ${name}`);
+            toast(names.length > 1 ? `已同步更新 ${names.length} 项资源` : `已更新 ${primaryName}`);
             await fetchSummary();
           } else {
             toast('更新失败');
